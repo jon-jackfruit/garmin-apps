@@ -25,7 +25,15 @@ PY
   adb shell input tap "$x" "$y"
   sleep 3
 }
-start() { adb shell am start -W -n $app/.MainActivity >/dev/null; sleep 6; }
+# The emulator's own apps can hang while it boots, and their pop-up covers this one.
+settle() {
+  for _ in 1 2 3 4 5 6; do
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null
+    adb shell cat /sdcard/ui.xml | grep -q "responding" || return 0
+    tap "Wait"; sleep 10
+  done
+}
+start() { adb shell am start -W -n $app/.MainActivity >/dev/null; sleep 6; settle; }
 
 adb install -r "$(find apk -name '*.apk' | head -1)"
 adb shell settings put global hide_error_dialogs 1 # the emulator's own apps can hang while it boots
