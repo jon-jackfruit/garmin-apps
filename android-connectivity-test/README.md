@@ -4,7 +4,7 @@ A throwaway app that tests which connections can send a week of workouts to a Ga
 
 | # | Option | Sends | Fetches | Needs |
 |---|---|---|---|---|
-| 1 | USB cable (MTP) | FIT workouts + schedule | Activity FIT files | USB-C OTG adapter, watch USB Mode set to MTP |
+| 1 | USB cable (MTP) | FIT workouts + schedule | Activity FIT files | A USB hub between phone and watch, watch USB Mode set to MTP |
 | 2 | Intervals.icu | FIT workouts, by date | - | Intervals.icu account linked to Garmin, API key |
 | 3 | Garmin Personal API | - | Activity list | Key from Garmin Connect on the web |
 | 4 | Health Connect | - | Exercise sessions | Sharing turned on in Garmin Connect |

@@ -42,6 +42,13 @@ class ConnectivityTest {
         assertTrue(entries.all { it.type == Schedule.WORKOUT })
     }
 
+    @Test fun recognisesOwnFiles() {
+        assertEquals("workout \"TEST Tempo\"  [from this app]",
+            FitFiles.describePlan(FitFiles.workoutFile(sampleWeek[3], start).bytes.inputStream()))
+        assertEquals("5 scheduled  [from this app]",
+            FitFiles.describePlan(FitFiles.scheduleFile(sampleWeek, start).bytes.inputStream()))
+    }
+
     @Test fun readsWatchCapabilities() {
         val xml = """<Device><MassStorageMode>
             <DataType><Name>FIT_TYPE_4</Name><File><Location><Path>Garmin/Activity</Path></Location><TransferDirection>OutputFromUnit</TransferDirection></File></DataType>

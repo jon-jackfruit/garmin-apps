@@ -23,6 +23,7 @@ import java.time.LocalDate
 import kotlin.coroutines.resume
 
 private const val GARMIN_VENDOR_ID = 0x091E
+private const val GARMIN_MODE_PRODUCT_ID = 0x0003 // what the watch reports when it is not in MTP mode
 private const val ROOT = -1 // MTP's 0xFFFFFFFF: objects at the top level of a storage
 private const val PERMISSION_ACTION = "dev.jackfruit.garmintest.USB_PERMISSION"
 
@@ -50,7 +51,7 @@ class GarminUsb(private val context: Context) {
         }
         if (devices.isEmpty()) {
             log("✗ No USB device found, so no app can reach the watch yet.")
-            log("  The phone must be the host. Use a USB-C OTG adapter (USB-C plug to USB-A socket) and put the watch cable's USB-A plug into it.")
+            log("  The phone must be in charge of the connection. Plug a USB hub into the phone, and the watch cable into the hub.")
             log("  On the watch, set Settings > System > USB Mode to MTP, then reconnect.")
             return
         }
@@ -75,6 +76,7 @@ class GarminUsb(private val context: Context) {
         val files = sampleWeek.map { FitFiles.workoutFile(it, start) } + FitFiles.scheduleFile(sampleWeek, start)
         val folder = mtp.children(mtp.garminFolder()).firstOrNull { it.isFolder && it.name.equals("NewFiles", true) }
             ?: error("No GARMIN/NewFiles folder on the watch")
+        mtp.learnPacketStyle()
         val existing = mtp.children(folder)
         for (file in files) {
             // Only ever replaces this app's own files, when the watch has not imported them yet.
@@ -87,6 +89,24 @@ class GarminUsb(private val context: Context) {
         if (missing.isEmpty()) log("✓ All ${files.size} files are in NewFiles")
         else log("? Not listed after sending: ${missing.joinToString { it.name }}")
         log("Now unplug the watch so it imports them. Then look in Run > Training > Workouts, and in the training calendar.")
+        log("To confirm the import, plug the watch back in and tap Check import.")
+    }
+
+    /** After the watch has been unplugged and reconnected: did it take the files in, or reject them? */
+    suspend fun checkImport(log: Log) = session(log) { mtp ->
+        val folders = mtp.children(mtp.garminFolder()).filter { it.isFolder }
+        suspend fun files(name: String) =
+            folders.firstOrNull { it.name.equals(name, true) }?.let(mtp::children).orEmpty().filter { !it.isFolder }
+        for (name in listOf("NewFiles", "Workouts", "Schedule", "Quarantine")) {
+            val files = files(name)
+            log("$name: ${files.size} file(s)")
+            for (item in files.sortedByDescending { it.modified }.take(15)) {
+                val about = if (!item.name.endsWith(".fit", true)) "" else
+                    runCatching { FitFiles.describePlan(ByteArrayInputStream(mtp.read(item))) }.getOrElse { "could not read: ${it.message}" }
+                log("  ${item.name} (${item.size} bytes) $about")
+            }
+        }
+        log("✓ Done. Imported workouts are in Workouts. Files still in NewFiles have not been imported.")
     }
 
     suspend fun fetchRecent(log: Log) = session(log) { mtp ->
@@ -134,6 +154,17 @@ class GarminUsb(private val context: Context) {
         fun read(item: Item): ByteArray =
             device.getObject(item.handle, item.size) ?: error("The watch refused to send ${item.name}")
 
+        /**
+         * Must run before the first write. Android's MTP code can send a header and its data together or
+         * separately, and only finds out which the device wants by reading a file from it. The watch wants them
+         * separate, which is not Android's default, so writing first gets refused.
+         */
+        fun learnPacketStyle() {
+            val small = children(garminFolder()).filter { !it.isFolder && it.size > 0 }.minByOrNull { it.size }
+                ?: error("Found no file to read before writing")
+            read(small)
+        }
+
         fun write(folder: Item, file: FitFile) {
             val info = MtpObjectInfo.Builder()
                 .setStorageId(folder.storage)
@@ -142,7 +173,7 @@ class GarminUsb(private val context: Context) {
                 .setCompressedSize(file.bytes.size.toLong())
                 .setName(file.name)
                 .build()
-            val created = device.sendObjectInfo(info) ?: error("The watch refused ${file.name}")
+            val created = device.sendObjectInfo(info) ?: error("The watch refused ${file.name}. Unplug it and reconnect before trying again.")
             val temp = File(context.cacheDir, file.name).apply { writeBytes(file.bytes) }
             try {
                 ParcelFileDescriptor.open(temp, ParcelFileDescriptor.MODE_READ_ONLY).use {
@@ -157,6 +188,9 @@ class GarminUsb(private val context: Context) {
     private suspend fun session(log: Log, block: suspend (Session) -> Unit) {
         val device = usb.deviceList.values.firstOrNull { it.vendorId == GARMIN_VENDOR_ID }
             ?: error("No Garmin device on USB. Run 'Check connection' for details.")
+        if (device.productId == GARMIN_MODE_PRODUCT_ID) {
+            error("The watch is in Garmin mode, not MTP. Choose MTP on the watch, wait 10 seconds, then try again.")
+        }
         if (!usb.hasPermission(device) && !askPermission(device)) error("USB permission was not granted")
         val mtp = withContext(Dispatchers.IO) { open(device) }
         try {

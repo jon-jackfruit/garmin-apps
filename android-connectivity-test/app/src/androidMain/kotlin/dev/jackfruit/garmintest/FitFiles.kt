@@ -108,6 +108,16 @@ object FitFiles {
         return encoder.close()
     }
 
+    /** Says what a workout or schedule file holds, and whether this app made it. */
+    fun describePlan(input: InputStream): String {
+        val m = FitDecoder().decode(input)
+        val ours = m.fileIdMesgs.any { it.serialNumber == SERIAL } || m.scheduleMesgs.any { it.serialNumber == SERIAL }
+        val what = m.workoutMesgs.firstNotNullOfOrNull { it.wktName }?.let { "workout \"$it\"" }
+            ?: m.scheduleMesgs.size.takeIf { it > 0 }?.let { "$it scheduled" }
+            ?: "nothing recognised"
+        return what + if (ours) "  [from this app]" else ""
+    }
+
     /** One line per session, including the planned workout's name if the activity was recorded from one. */
     fun summarise(input: InputStream): List<String> {
         val messages = FitDecoder().decode(input)

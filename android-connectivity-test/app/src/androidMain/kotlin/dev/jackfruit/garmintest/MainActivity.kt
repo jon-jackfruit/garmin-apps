@@ -46,6 +46,7 @@ class MainActivity : ComponentActivity() {
                 listOf(
                     TestAction("Check connection", usb::check),
                     TestAction("Send week", usb::sendWeek),
+                    TestAction("Check import", usb::checkImport),
                     TestAction("Fetch recent", usb::fetchRecent),
                 ),
             ),
