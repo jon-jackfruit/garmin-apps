@@ -22,6 +22,7 @@ PY
   sleep 4
 }
 adb install -r "$(find apk -name '*.apk' | head -1)"
+adb shell settings put global hide_error_dialogs 1 # the emulator's own apps can hang while it boots
 adb logcat -c
 adb shell am start -W -n $app/.MainActivity
 sleep 6
