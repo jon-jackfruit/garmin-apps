@@ -7,9 +7,13 @@ import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.plus
 import kotlinx.serialization.Serializable
 
-/** [id] and [created] identify the plan's workouts on the watch. [start] is a Monday. */
+/**
+ * [id] and [created] identify the plan's workouts on the watch. [start] is a Monday.
+ * [nextId] is the next unused workout id. Ids are never reused, so that the watch cannot mistake a new workout for an old one.
+ */
 @Serializable
-data class Plan(val id: Long, val created: Long, val spec: PlanSpec, val start: LocalDate, val workouts: List<Workout>) {
+data class Plan(val id: Long, val created: Long, val spec: PlanSpec, val start: LocalDate, val workouts: List<Workout>, val nextId: Int = 0) {
+    val end get() = start.plus(spec.weeks * 7 - 1, DateTimeUnit.DAY)
     fun date(w: Workout) = start.plus(w.week * 7 + w.day - 1, DateTimeUnit.DAY)
 }
 

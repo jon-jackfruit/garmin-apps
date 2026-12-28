@@ -76,7 +76,7 @@ fun buildWorkouts(spec: PlanSpec): List<Workout> {
         }
         sessions.zip(days) { session, day -> session to (week to day) }
     }.mapIndexed { id, (session, at) ->
-        val (metres, seconds) = totals(session.items, spec)
+        val (metres, seconds) = totals(session.items, spec.sport, spec)
         Workout(id, at.first, at.second, session.name, spec.sport, session.items, (seconds / 60.0).roundToInt(), metres.roundToInt())
     }
 }
@@ -104,11 +104,11 @@ fun formatKm(metres: Int): String {
 
 private fun Sport.word() = if (this == Sport.Run) "run" else "ride"
 
-private fun zone(n: Int) = Target.HeartRateZone(n)
-private fun minutes(n: Int) = Length.Seconds(n * 60)
-private fun warmUp(mins: Int) = Step(Phase.WarmUp, minutes(mins), zone(2))
-private fun coolDown(mins: Int) = Step(Phase.CoolDown, minutes(mins), zone(1))
-private fun speed(metresPerSecond: Double, margin: Double = 0.03) =
+internal fun zone(n: Int) = Target.HeartRateZone(n)
+internal fun minutes(n: Int) = Length.Seconds(n * 60)
+internal fun warmUp(mins: Int) = Step(Phase.WarmUp, minutes(mins), zone(2))
+internal fun coolDown(mins: Int) = Step(Phase.CoolDown, minutes(mins), zone(1))
+internal fun speed(metresPerSecond: Double, margin: Double = 0.03) =
     Target.Speed((metresPerSecond * (1 - margin) * 1000).roundToInt(), (metresPerSecond * (1 + margin) * 1000).roundToInt())
 
 private fun easy(sport: Sport, metres: Int) =
@@ -248,17 +248,23 @@ private fun hoursWeek(spec: PlanSpec, week: Int, days: Int): List<Session> {
     return arrange(week, days, listOf(hard), steady("Easy", short), steady("Long", longest))
 }
 
-private val strengthA = listOf(
+internal val strengthA = listOf(
     Exercise.GobletSquat, Exercise.PushUp, Exercise.DumbbellRow, Exercise.HipRaise,
     Exercise.ShoulderPress, Exercise.Plank, Exercise.BicepsCurl, Exercise.CalfRaise,
 )
-private val strengthB = listOf(
+internal val strengthB = listOf(
     Exercise.RomanianDeadlift, Exercise.BenchPress, Exercise.Lunge, Exercise.DumbbellRow,
     Exercise.Plank, Exercise.ShoulderPress, Exercise.CalfRaise, Exercise.BicepsCurl,
 )
 
 private const val SECONDS_PER_REP = 4
 private const val SET_SECONDS = 40
+
+/** An exercise and a rest, repeated. Without [length] each set lasts about 40 seconds. */
+internal fun sets(exercise: Exercise, sets: Int, rest: Int, length: Length? = null): Repeat {
+    val work = length ?: if (exercise == Exercise.Plank) Length.Seconds(SET_SECONDS) else Length.Reps(SET_SECONDS / SECONDS_PER_REP)
+    return Repeat(sets, listOf(Step(Phase.Work, work, exercise = exercise), Step(Phase.Rest, Length.Seconds(rest))))
+}
 
 /** Full-body sessions that alternate between two sets of exercises. Rests are sized so that the time adds up. */
 private fun strengthWeek(spec: PlanSpec, week: Int, days: Int): List<Session> {
@@ -269,10 +275,7 @@ private fun strengthWeek(spec: PlanSpec, week: Int, days: Int): List<Session> {
     val rest = roundTo(work / (count * sets) - SET_SECONDS, 5).coerceIn(30, 120)
     return List(days) { i ->
         val useA = (week * days + i) % 2 == 0
-        val blocks = (if (useA) strengthA else strengthB).take(count).map { exercise ->
-            val length = if (exercise == Exercise.Plank) Length.Seconds(SET_SECONDS) else Length.Reps(SET_SECONDS / SECONDS_PER_REP)
-            Repeat(sets, listOf(Step(Phase.Work, length, exercise = exercise), Step(Phase.Rest, Length.Seconds(rest))))
-        }
+        val blocks = (if (useA) strengthA else strengthB).take(count).map { sets(it, sets, rest) }
         Session("Strength ${if (useA) "A" else "B"}", listOf(Step(Phase.WarmUp, minutes(5))) + blocks)
     }
 }
@@ -280,10 +283,10 @@ private fun strengthWeek(spec: PlanSpec, week: Int, days: Int): List<Session> {
 // --- Totals ---
 
 /** Metres and seconds. Whichever a step does not fix is estimated from its target or a typical easy speed. */
-private fun totals(items: List<Item>, spec: PlanSpec): Pair<Double, Double> {
+internal fun totals(items: List<Item>, sport: Sport, spec: PlanSpec): Pair<Double, Double> {
     val easySpeed = when {
-        spec.goal == Goal.Time -> spec.raceMetres / spec.current.toDouble() * 0.8
-        spec.sport == Sport.Run -> 1000.0 / (6.5 * 60)
+        spec.goal == Goal.Time && spec.sport == sport -> spec.raceMetres / spec.current.toDouble() * 0.8
+        sport == Sport.Run -> 1000.0 / (6.5 * 60)
         else -> 22 / 3.6
     }
     var metres = 0.0
@@ -292,17 +295,17 @@ private fun totals(items: List<Item>, spec: PlanSpec): Pair<Double, Double> {
         val speed = when (val t = step.target) {
             is Target.Speed -> (t.low + t.high) / 2000.0
             is Target.HeartRateZone -> easySpeed * (if (t.zone >= 4) 1.15 else if (t.zone == 1) 0.85 else 1.0)
-            null -> 0.0
+            null -> easySpeed
         }
         when (val l = step.length) {
             is Length.Metres -> { metres += times * l.value; seconds += times * l.value / speed }
             is Length.Seconds -> { seconds += times * l.value; metres += times * l.value * speed }
-            is Length.Reps -> seconds += times * l.value * SECONDS_PER_REP
+            is Length.Reps -> seconds += times * l.value * SECONDS_PER_REP * (step.exercise?.sides ?: 1)
         }
     }
     for (item in items) when (item) {
         is Step -> add(item, 1)
         is Repeat -> item.steps.forEach { add(it, item.times) }
     }
-    return (if (spec.sport == Sport.Strength) 0.0 else metres) to seconds
+    return (if (sport == Sport.Strength) 0.0 else metres) to seconds
 }

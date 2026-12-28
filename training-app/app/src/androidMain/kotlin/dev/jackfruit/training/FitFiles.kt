@@ -131,6 +131,13 @@ object FitFiles {
         Exercise.HipRaise -> ExerciseCategory.HIP_RAISE to HipRaiseExerciseName.HIP_RAISE
         Exercise.BicepsCurl -> ExerciseCategory.CURL to CurlExerciseName.STANDING_DUMBBELL_BICEPS_CURL
         Exercise.CalfRaise -> ExerciseCategory.CALF_RAISE to CalfRaiseExerciseName.STANDING_CALF_RAISE
+        Exercise.SplitSquat -> ExerciseCategory.LUNGE to LungeExerciseName.DUMBBELL_BULGARIAN_SPLIT_SQUAT
+        Exercise.SingleLegDeadlift -> ExerciseCategory.DEADLIFT to DeadliftExerciseName.SINGLE_LEG_ROMANIAN_DEADLIFT_WITH_DUMBBELL
+        Exercise.SingleLegCalfRaise -> ExerciseCategory.CALF_RAISE to CalfRaiseExerciseName.SINGLE_LEG_STANDING_CALF_RAISE
+        Exercise.SingleLegHipRaise -> ExerciseCategory.HIP_RAISE to HipRaiseExerciseName.SINGLE_LEG_HIP_RAISE
+        Exercise.StepUp -> ExerciseCategory.SQUAT to SquatExerciseName.DUMBBELL_STEP_UP
+        Exercise.SidePlank -> ExerciseCategory.PLANK to PlankExerciseName.SIDE_PLANK
+        Exercise.DeadBug -> ExerciseCategory.HIP_STABILITY to HipStabilityExerciseName.DEAD_BUG
     }
 
     private fun encode(messages: List<Mesg>): ByteArray {

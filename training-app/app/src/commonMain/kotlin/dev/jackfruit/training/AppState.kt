@@ -21,9 +21,11 @@ sealed interface Screen {
     data class Customise(val spec: PlanSpec) : Screen
     data class Detail(val item: Scheduled) : Screen
     data object Plans : Screen
+    data class AddSession(val date: LocalDate) : Screen
+    data object EditSession : Screen
 }
 
-enum class Tab { Calendar, History }
+enum class Tab { Calendar, Progress, History }
 
 enum class WatchTask { Send, Fetch }
 
@@ -59,14 +61,63 @@ class AppState(
     val screen get() = stack.last()
     val canGoBack get() = stack.size > 1
     fun open(screen: Screen) { stack.add(screen) }
-    fun back() { if (canGoBack) stack.removeAt(stack.lastIndex) }
+    fun back() {
+        if (screen == Screen.EditSession && draft != original) askDiscard = true else if (canGoBack) stack.removeAt(stack.lastIndex)
+    }
+
+    /** The session being added or edited. Kept here so that it survives turning the phone. */
+    var draft by mutableStateOf<Draft?>(null)
+    private var original: Draft? = null
+    var askDiscard by mutableStateOf(false)
+
+    val progress = ProgressView(today)
+
+    /** Plans that cover [date], so that a session can be added to them. */
+    fun plansOn(date: LocalDate) = plans.filter { date in it.start..it.end }
+
+    fun edit(new: Draft) {
+        draft = new
+        original = new
+        open(Screen.EditSession)
+    }
+
+    fun discardDraft() {
+        askDiscard = false
+        original = draft
+        back()
+    }
+
+    fun saveDraft() {
+        val done = draft ?: return
+        val index = plans.indexOfFirst { it.id == done.planId }
+        if (index < 0) return
+        val (plan, workout) = plans[index].with(done)
+        plans[index] = plan
+        save()
+        discardDraft()
+        if (screen is Screen.Detail) {
+            stack[stack.lastIndex] = Screen.Detail(Scheduled(plan, workout))
+        } else {
+            while (canGoBack) stack.removeAt(stack.lastIndex)
+            weekStart = done.date.monday()
+        }
+    }
+
+    fun remove(item: Scheduled) {
+        val index = plans.indexOfFirst { it.id == item.plan.id }
+        if (index >= 0) plans[index] = plans[index].without(item.workout)
+        save()
+        back()
+    }
+
+    fun scheduled(): List<Scheduled> = plans.flatMap { plan -> plan.workouts.map { Scheduled(plan, it) } }
 
     fun week(monday: LocalDate): List<Scheduled> = between(monday, monday.plus(6, DateTimeUnit.DAY))
 
     fun upcoming(weeks: Int): List<Scheduled> = between(today, today.plus(weeks * 7 - 1, DateTimeUnit.DAY))
 
     private fun between(first: LocalDate, last: LocalDate) =
-        plans.flatMap { plan -> plan.workouts.map { Scheduled(plan, it) } }.filter { it.date in first..last }.sortedBy { it.date }
+        scheduled().filter { it.date in first..last }.sortedBy { it.date }
 
     /** Plans start on a Monday: this week's if it has only just begun, otherwise next week's. */
     fun defaultStart(): LocalDate =

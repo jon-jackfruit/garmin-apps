@@ -13,6 +13,7 @@ val dayNames = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 
 fun LocalDate.dayName() = dayNames[dayOfWeek.ordinal]
 fun LocalDate.short() = "$day ${months[month.number - 1]}"
+fun LocalDate.monthShort() = months[month.number - 1]
 fun LocalDate.monthTitle() = "${fullMonths[month.number - 1]} $year"
 
 private fun two(n: Int) = n.toString().padStart(2, '0')
@@ -56,6 +57,15 @@ fun describe(length: Length) = when (length) {
     is Length.Seconds -> if (length.value % 60 == 0) "${length.value / 60} min" else if (length.value < 60) "${length.value} s" else formatClock(length.value)
     is Length.Metres -> if (length.value < 1_000) "${length.value} m" else formatKm(length.value)
     is Length.Reps -> "${length.value} reps"
+}
+
+fun stepName(step: Step, sport: Sport) = step.exercise?.label ?: phaseName(step.phase, sport)
+
+fun phaseName(phase: Phase, sport: Sport) = when (phase) {
+    Phase.WarmUp -> "Warm up"
+    Phase.Work -> when (sport) { Sport.Run -> "Run"; Sport.Ride -> "Ride"; Sport.Strength -> "Exercise" }
+    Phase.Rest -> if (sport == Sport.Strength) "Rest" else "Recover"
+    Phase.CoolDown -> "Cool down"
 }
 
 fun describe(target: Target, sport: Sport): String = when (target) {

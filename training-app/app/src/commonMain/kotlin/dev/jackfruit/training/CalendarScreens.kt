@@ -109,13 +109,14 @@ private fun Week(state: AppState, modifier: Modifier) {
             )
         }
         items((0..6).map { state.weekStart.plus(it, DateTimeUnit.DAY) }) { date ->
-            Day(date, date == state.today, workouts.filter { it.date == date }) { state.open(Screen.Detail(it)) }
+            val add = if (state.plansOn(date).isEmpty()) null else ({ state.open(Screen.AddSession(date)) })
+            Day(date, date == state.today, workouts.filter { it.date == date }, add) { state.open(Screen.Detail(it)) }
         }
     }
 }
 
 @Composable
-private fun Day(date: LocalDate, isToday: Boolean, workouts: List<Scheduled>, onOpen: (Scheduled) -> Unit) {
+private fun Day(date: LocalDate, isToday: Boolean, workouts: List<Scheduled>, add: (() -> Unit)?, onOpen: (Scheduled) -> Unit) {
     val color = if (isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.width(56.dp), horizontalAlignment = Alignment.Start) {
@@ -123,12 +124,13 @@ private fun Day(date: LocalDate, isToday: Boolean, workouts: List<Scheduled>, on
             Text("${date.day}", style = MaterialTheme.typography.titleLarge, color = color)
         }
         if (workouts.isEmpty()) {
-            Text("Rest", Modifier.padding(16.dp), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Rest", Modifier.weight(1f).padding(16.dp), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 workouts.forEach { WorkoutCard(it.workout) { onOpen(it) } }
             }
         }
+        if (add != null) IconButton(add) { AppIcon(Res.drawable.add, "Add a session on ${date.dayName()} ${date.short()}") }
     }
 }
 
@@ -148,15 +150,24 @@ private fun WorkoutCard(workout: Workout, onClick: () -> Unit) {
 @Composable
 fun WorkoutScreen(state: AppState, item: Scheduled) {
     val workout = item.workout
-    SubScreen(state, workout.name) { modifier ->
+    var removing by remember { mutableStateOf(false) }
+    SubScreen(
+        state, workout.name,
+        actions = {
+            IconButton({ state.edit(draft(item)) }) { AppIcon(Res.drawable.edit, "Edit session") }
+            IconButton({ removing = true }) { AppIcon(Res.drawable.delete, "Remove session") }
+        },
+    ) { modifier ->
         Column(
             modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                "${item.date.dayName()} ${item.date.short()} · ${summary(workout)}\n${item.plan.spec.name}, week ${workout.week + 1} of ${item.plan.spec.weeks}",
+                "${item.date.dayName()} ${item.date.short()} · ${summary(workout)}\n${item.plan.spec.name}" +
+                    if (workout.week < item.plan.spec.weeks) ", week ${workout.week + 1} of ${item.plan.spec.weeks}" else "",
                 style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            workout.note?.let { Text(it, style = MaterialTheme.typography.bodyLarge) }
             workout.items.forEach { block ->
                 OutlinedCard(Modifier.fillMaxWidth()) {
                     if (block is Repeat) {
@@ -172,18 +183,22 @@ fun WorkoutScreen(state: AppState, item: Scheduled) {
             }
         }
     }
+    if (removing) {
+        AlertDialog(
+            { removing = false },
+            title = { Text("Remove ${workout.name}?") },
+            text = { Text("This takes it out of your plan. If it is already on your watch, it stays there until you next send.") },
+            confirmButton = { TextButton({ removing = false; state.remove(item) }) { Text("Remove") } },
+            dismissButton = { TextButton({ removing = false }) { Text("Cancel") } },
+        )
+    }
 }
 
 @Composable
-private fun StepRow(step: Step, sport: Sport) {
-    val name = step.exercise?.label ?: when (step.phase) {
-        Phase.WarmUp -> "Warm up"
-        Phase.Work -> if (sport == Sport.Run) "Run" else "Ride"
-        Phase.Rest -> if (sport == Sport.Strength) "Rest" else "Recover"
-        Phase.CoolDown -> "Cool down"
-    }
-    Row(Modifier.fillMaxWidth().padding(16.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
+fun StepRow(step: Step, sport: Sport, modifier: Modifier = Modifier) {
+    val name = stepName(step, sport)
+    Row(modifier.fillMaxWidth().padding(16.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
             Text(name, style = MaterialTheme.typography.titleMedium)
             step.target?.let {
                 Text(describe(it, sport), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -200,10 +215,9 @@ fun PlansScreen(state: AppState) {
         LazyColumn(modifier) {
             items(state.plans, key = { it.id }) { plan ->
                 val spec = plan.spec
-                val end = plan.start.plus(spec.weeks * 7 - 1, DateTimeUnit.DAY)
                 ListItem(
                     headlineContent = { Text(spec.name) },
-                    supportingContent = { Text("${formatDelta(spec)} · ${spec.weeks} weeks\n${plan.start.short()} – ${end.short()}") },
+                    supportingContent = { Text("${formatDelta(spec)} · ${spec.weeks} weeks\n${plan.start.short()} – ${plan.end.short()}") },
                     leadingContent = { AppIcon(icon(spec.sport), spec.sport.label) },
                     trailingContent = { IconButton({ deleting = plan }) { AppIcon(Res.drawable.delete, "Delete ${spec.name}") } },
                 )

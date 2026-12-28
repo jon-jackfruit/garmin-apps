@@ -5,15 +5,16 @@ app=dev.jackfruit.training
 mkdir -p smoke
 n=0
 shot() { n=$((n + 1)); adb exec-out screencap -p > "smoke/$(printf %02d $n)-$1.png"; }
-# Taps the first thing on screen whose text or description matches.
+# Taps the first thing on screen whose text or description matches. Wildcards such as * work.
 tap() {
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null
   adb pull /sdcard/ui.xml smoke/ui.xml >/dev/null
   read -r x y < <(python3 - "$1" <<'PY'
 import re, sys
+from fnmatch import fnmatchcase
 import xml.etree.ElementTree as ET
 for n in ET.parse("smoke/ui.xml").iter("node"):
-    if sys.argv[1] in (n.get("text"), n.get("content-desc")):
+    if any(fnmatchcase(n.get(k, ""), sys.argv[1]) for k in ("text", "content-desc")):
         a, b, c, d = map(int, re.findall(r"\d+", n.get("bounds")))
         print((a + c) // 2, (b + d) // 2)
         break
@@ -40,12 +41,24 @@ tap "Create plan"
 tap "Previous week" || true
 tap "Next week"; shot week
 tap "Next week"
-tap "$(python3 - <<'PY'
-import xml.etree.ElementTree as ET
-print(next(n.get("text") for n in ET.parse("smoke/ui.xml").iter("node") if n.get("text").startswith("Intervals")))
-PY
-)"; shot workout
+tap "Intervals*"; shot workout
+
+# Edit it, then leave the editor with a change to see the question about discarding.
+tap "Edit session"; shot edit
+tap "Warm up"; tap "More time"; shot edit-step
+tap "Done"; tap "Save"
+tap "Edit session"; tap "More repeats"; tap "Back"; shot discard
+tap "Discard"
 tap "Back"
+
+# Add the strength session for runners to every remaining week.
+tap "Add a session*"; tap "Strength"; shot add-session
+tap "Strength for runners"; shot add-strength
+tap "Repeat every week"; shot add-weekly
+tap "Add [0-9]* sessions"
+shot week-with-strength
+tap "Strength for runners"; shot strength-workout
+tap "Remove session"; tap "Remove"; shot week-removed
 tap "Send to watch"; shot send
 adb shell input keyevent BACK; sleep 2
 tap "More"; tap "My plans"; shot plans
@@ -74,7 +87,12 @@ start
 tap "History"; shot history
 tap "Base"; shot activity
 adb shell input keyevent BACK; sleep 2
+tap "Progress"; shot progress-weeks
+tap "Distance"; tap "Months"; shot progress-months
+tap "Days"; tap "Hours"; shot progress-days
+tap "Weeks"
 adb shell cmd uimode night yes; sleep 3
+shot progress-dark
 tap "Calendar"; tap "Next week"; shot week-dark
 adb shell pidof $app
 if adb logcat -d | grep -q "FATAL EXCEPTION"; then exit 1; fi

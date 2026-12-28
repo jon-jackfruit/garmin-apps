@@ -4,6 +4,7 @@ package dev.jackfruit.training
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -43,6 +44,8 @@ fun App(state: AppState, colors: ColorScheme, copyReport: () -> Unit) {
             is Screen.Customise -> key(screen) { CustomiseScreen(state, screen.spec) }
             is Screen.Detail -> WorkoutScreen(state, screen.item)
             Screen.Plans -> PlansScreen(state)
+            is Screen.AddSession -> AddSessionScreen(state, screen.date)
+            Screen.EditSession -> EditSessionScreen(state)
         }
     }
 }
@@ -58,6 +61,10 @@ private fun Home(state: AppState, copyReport: () -> Unit) {
                 { AppIcon(Res.drawable.calendar_month) }, label = { Text("Calendar") },
             )
             NavigationBarItem(
+                state.tab == Tab.Progress, { state.tab = Tab.Progress },
+                { AppIcon(Res.drawable.bar_chart) }, label = { Text("Progress") },
+            )
+            NavigationBarItem(
                 state.tab == Tab.History, { state.tab = Tab.History },
                 { AppIcon(Res.drawable.history) }, label = { Text("History") },
             )
@@ -65,6 +72,7 @@ private fun Home(state: AppState, copyReport: () -> Unit) {
     }
     when (state.tab) {
         Tab.Calendar -> CalendarScreen(state, navigation, copyReport) { open(WatchTask.Send) }
+        Tab.Progress -> ProgressScreen(state, navigation)
         Tab.History -> HistoryScreen(state, navigation) { open(WatchTask.Fetch) }
     }
     sheet?.let { WatchSheet(state, it, copyReport) { sheet = null } }
@@ -82,12 +90,19 @@ fun icon(sport: Sport) = when (sport) {
 
 /** A screen with a back arrow. */
 @Composable
-fun SubScreen(state: AppState, title: String, bottomBar: @Composable () -> Unit = {}, content: @Composable (Modifier) -> Unit) {
+fun SubScreen(
+    state: AppState,
+    title: String,
+    bottomBar: @Composable () -> Unit = {},
+    actions: @Composable RowScope.() -> Unit = {},
+    content: @Composable (Modifier) -> Unit,
+) {
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = { IconButton(state::back) { AppIcon(Res.drawable.arrow_back, "Back") } },
+                actions = actions,
             )
         },
         bottomBar = bottomBar,

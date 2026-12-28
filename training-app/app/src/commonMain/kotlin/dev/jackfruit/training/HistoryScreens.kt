@@ -67,13 +67,7 @@ fun HistoryScreen(state: AppState, navigation: @Composable () -> Unit, update: (
                         }
                     }
                     items(activities, key = { it.id }) { a ->
-                        ListItem(
-                            headlineContent = { Text(a.workout ?: sportName(a.sport)) },
-                            supportingContent = { Text(summary(a)) },
-                            leadingContent = { AppIcon(sportIcon(a.sport), sportName(a.sport)) },
-                            trailingContent = { Text("${a.start.date.dayName()} ${a.start.date.day}") },
-                            modifier = Modifier.clickable { open = a },
-                        )
+                        ActivityRow(a) { open = a }
                     }
                 }
             }
@@ -83,7 +77,16 @@ fun HistoryScreen(state: AppState, navigation: @Composable () -> Unit, update: (
 }
 
 @Composable
-private fun ActivityDetails(a: Activity) {
+fun ActivityRow(a: Activity, onClick: () -> Unit) = ListItem(
+    headlineContent = { Text(a.workout ?: sportName(a.sport)) },
+    supportingContent = { Text(summary(a)) },
+    leadingContent = { AppIcon(sportIcon(a.sport), sportName(a.sport)) },
+    trailingContent = { Text("${a.start.date.dayName()} ${a.start.date.day}") },
+    modifier = Modifier.clickable(onClick = onClick),
+)
+
+@Composable
+fun ActivityDetails(a: Activity) {
     Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp), Arrangement.spacedBy(12.dp)) {
         Text(a.workout ?: sportName(a.sport), style = MaterialTheme.typography.headlineSmall)
         Text(

@@ -44,6 +44,24 @@ class FitFilesTest {
         assertEquals(3.1f, steps[1].customTargetSpeedLow, 0.2f)
     }
 
+    @Test fun everyReadyMadeSessionAndExerciseMakesAValidFile() {
+        val plan = plan(standardPlans.first())
+        val every = Template("All", "", Sport.Strength, Exercise.entries.map { sets(it, 2, 30) })
+        (templates + every).forEach { t ->
+            val (changed, workout) = plan.with(draft(plan, monday, t))
+            val file = decode(FitFiles.files(listOf(Scheduled(changed, workout))).first())
+            assertEquals(t.name, file.workoutMesgs.single().wktName)
+            val used = t.items.flatMap { if (it is Repeat) it.steps else listOf(it as Step) }.mapNotNull { it.exercise }.distinct()
+            assertEquals(used.map { it.label }, file.exerciseTitleMesgs.map { it.getWktStepName(0) })
+        }
+    }
+
+    @Test fun plansSavedByTheFirstVersionStillLoad() {
+        val old = Json.encodeToString(Saved.serializer(), Saved(listOf(plan(standardPlans.first()))))
+        assertTrue("nextId" !in old && "note" !in old) // unset values are left out, as before these fields existed
+        assertEquals(30, Json.decodeFromString<Saved>(old).plans.single().workouts.size)
+    }
+
     @Test fun savedDataSurvivesARoundTrip() {
         val saved = Saved(standardPlans.mapIndexed { i, s -> plan(s, i.toLong()) })
         assertEquals(saved, Json.decodeFromString<Saved>(Json.encodeToString(Saved.serializer(), saved)))

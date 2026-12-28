@@ -40,7 +40,8 @@ sealed interface Target {
     @Serializable data class Speed(val low: Int, val high: Int) : Target
 }
 
-enum class Exercise(val label: String) {
+/** [sides] is 2 when the reps are done once for each leg or side. */
+enum class Exercise(val label: String, val sides: Int = 1) {
     GobletSquat("Goblet squat"),
     PushUp("Push-up"),
     DumbbellRow("Dumbbell row"),
@@ -52,6 +53,13 @@ enum class Exercise(val label: String) {
     HipRaise("Hip raise"),
     BicepsCurl("Biceps curl"),
     CalfRaise("Calf raise"),
+    SplitSquat("Bulgarian split squat, each leg", 2),
+    SingleLegDeadlift("Single-leg deadlift, each leg", 2),
+    SingleLegCalfRaise("Single-leg calf raise, each leg", 2),
+    SingleLegHipRaise("Single-leg hip raise, each leg", 2),
+    StepUp("Dumbbell step-up, each leg", 2),
+    SidePlank("Side plank, swap halfway"),
+    DeadBug("Dead bug, each side", 2),
 }
 
 @Serializable
@@ -68,7 +76,7 @@ data class Step(
 @Serializable
 data class Repeat(val times: Int, val steps: List<Step>) : Item
 
-/** [week] counts from 0 and [day] is a weekday, with Monday as 1. [id] is unique within its plan. */
+/** [week] counts from 0 and [day] is a weekday, with Monday as 1. [id] is unique within its plan. [note] is advice shown in the app. */
 @Serializable
 data class Workout(
     val id: Int,
@@ -79,4 +87,5 @@ data class Workout(
     val items: List<Item>,
     val minutes: Int,
     val metres: Int,
+    val note: String? = null,
 )
