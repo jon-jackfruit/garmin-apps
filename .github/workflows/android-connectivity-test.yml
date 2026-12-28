@@ -42,7 +42,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         with:
           path: apk
       - name: Allow hardware acceleration
@@ -54,6 +54,14 @@ jobs:
           target: google_apis
           profile: pixel_6
           script: bash android-connectivity-test/smoke-test.sh
+      - name: Print results
+        if: always()
+        run: |
+          python3 -c "import xml.etree.ElementTree as E;[print(n.get('text')) for n in E.parse('smoke/ui.xml').iter('node') if n.get('text')]" || true
+          pip install -q --break-system-packages pillow || true
+          for f in smoke/*.png; do
+            python3 -c "import sys,io,base64;from PIL import Image;i=Image.open(sys.argv[1]).convert('RGB');i.thumbnail((900,900));b=io.BytesIO();i.save(b,'JPEG',quality=60);print('IMG',sys.argv[1],base64.b64encode(b.getvalue()).decode())" "$f" || true
+          done
       - uses: actions/upload-artifact@v7
         if: always()
         with:
