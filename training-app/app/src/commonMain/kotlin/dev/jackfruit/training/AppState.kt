@@ -59,11 +59,15 @@ class AppState(
 
     fun update(new: Profile) {
         profile = new
+        clearRecipe()
         save()
     }
 
     /** The strength session being put together. Kept here so that it survives turning the phone and visits to other screens. */
     var recipe by mutableStateOf<Recipe?>(null)
+
+    /** Keeps the goal and length, but picks the exercises again next time. */
+    fun clearRecipe() { recipe = recipe?.copy(exercises = emptyList()) }
 
     val today get() = now().first
     var tab by mutableStateOf(Tab.Calendar)

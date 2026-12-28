@@ -50,7 +50,7 @@ enum class Focus(val label: String, val session: String) {
 }
 
 enum class Slot(val missing: String) {
-    Squat("squat"), Pull("pulling"), Hinge("hip"), Push("pushing"), OneLeg("single-leg"), Core("core"), Extra("arm or calf"),
+    Squat("squat"), Pull("pulling"), Hinge("hip"), Push("pushing"), OneLeg("single-leg squat"), Core("core"), Extra("arm or calf"),
 }
 
 /** Weight as a [share] of the best in [lift], for each dumbbell. [body] is a light start as a share of body weight, if there is no best. */

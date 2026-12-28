@@ -156,8 +156,8 @@ fun BuildSessionScreen(state: AppState, date: LocalDate) {
     val p = state.profile
     val recipe = state.recipe ?: Recipe()
     fun fresh(r: Recipe) { state.recipe = r.copy(exercises = pick(r.focus, p)) }
-    // Picks again if there is nothing yet, or if a change to the equipment rules something out.
-    LaunchedEffect(p) { if (recipe.exercises.isEmpty() || recipe.exercises.any { setFor(it, recipe.focus, p) == null }) fresh(recipe) }
+    // A change to the equipment clears the exercises, so that new ones are picked to suit it.
+    LaunchedEffect(p) { if (recipe.exercises.isEmpty()) fresh(recipe) }
     val items = compose(recipe, p)
     SubScreen(
         state, "Build a session",
@@ -229,6 +229,6 @@ fun BuildSessionScreen(state: AppState, date: LocalDate) {
 }
 
 private fun describe(p: Profile): String {
-    val kit = p.kit.map { it.label.lowercase() } + listOfNotNull("dumbbells".takeIf { p.dumbbells.isNotEmpty() })
+    val kit = p.kit.sorted().map { it.label.lowercase() } + listOfNotNull("dumbbells".takeIf { p.dumbbells.isNotEmpty() })
     return if (kit.isEmpty()) "Nothing added yet, so these need no equipment" else kit.joinToString(", ").replaceFirstChar { it.uppercase() }
 }

@@ -82,6 +82,8 @@ for kilos in 10 16; do tap "Dumbbell weight"; adb shell input text $kilos; tap "
 shot profile
 adb shell input swipe 500 1300 500 300; sleep 2; shot profile-more
 tap "Back"; shot build-strength
+# The new dumbbells should be used straight away.
+tap "Goblet squat"; tap "Back"
 tap "Swap"; shot build-swapped
 tap "Conditioning"; tap "45 min"; shot build-conditioning
 tap "Strength"; tap "Use this"; shot build-edit

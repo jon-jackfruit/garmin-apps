@@ -67,7 +67,7 @@ fun AddSessionScreen(state: AppState, date: LocalDate) {
                     supportingContent = { Text("Made for your goal, equipment and strength") },
                     leadingContent = { AppIcon(Res.drawable.add) },
                     trailingContent = { AppIcon(Res.drawable.chevron_right) },
-                    modifier = Modifier.clickable { state.open(Screen.BuildSession(date)) },
+                    modifier = Modifier.clickable { state.clearRecipe(); state.open(Screen.BuildSession(date)) },
                 )
             }
             items(templates.filter { it.sport == sport } + blank(sport)) { t ->
