@@ -12,8 +12,13 @@ import android.mtp.MtpConstants
 import android.mtp.MtpDevice
 import android.mtp.MtpObjectInfo
 import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -28,8 +33,39 @@ private const val ROOT = -1 // MTP's 0xFFFFFFFF: objects at the top level of a s
 private const val PERMISSION_ACTION = "dev.jackfruit.garmintest.USB_PERMISSION"
 
 /** Talks to the watch over a cable using Android's built-in USB host and MTP classes. */
-class GarminUsb(private val context: Context) {
+class GarminUsb(private val context: Context, private val inFront: () -> Boolean) {
     private val usb = context.getSystemService(Context.USB_SERVICE) as UsbManager
+
+    private var busy = false
+
+    private fun watch(): UsbDevice? = usb.deviceList.values.firstOrNull { it.vendorId == GARMIN_VENDOR_ID }
+
+    /** Live connection state for the screen. Also asks for USB access as soon as the watch is ready. */
+    fun status(): Flow<String> = flow {
+        var asked: String? = null
+        while (true) {
+            val device = watch()
+            emit(
+                when {
+                    device == null -> "○ Watch not connected"
+                    device.productId == GARMIN_MODE_PRODUCT_ID -> "◐ Watch found, not ready. If it asks to use MTP, say yes."
+                    !usb.hasPermission(device) -> "◐ Watch found. Allow access when Android asks."
+                    else -> "● Watch ready"
+                },
+            )
+            if (!busy && device != null && device.productId != GARMIN_MODE_PRODUCT_ID &&
+                asked != device.deviceName && !usb.hasPermission(device)
+            ) {
+                // Android may show its own prompt on plugging in. Only ask if it has not.
+                delay(3000)
+                if (!busy && inFront() && watch()?.deviceName == device.deviceName && !usb.hasPermission(device)) {
+                    asked = device.deviceName
+                    askPermission(device)
+                }
+            }
+            delay(1000)
+        }
+    }.distinctUntilChanged()
 
     suspend fun check(log: Log) {
         val host = context.packageManager.hasSystemFeature(PackageManager.FEATURE_USB_HOST)
@@ -106,7 +142,22 @@ class GarminUsb(private val context: Context) {
                 log("  ${item.name} (${item.size} bytes) $about")
             }
         }
-        log("✓ Done. Imported workouts are in Workouts. Files still in NewFiles have not been imported.")
+        log("Looking for this app's files in every folder:")
+        val small = folders.flatMap { folder -> mtp.children(folder).map { folder.name to it } }
+            .filter { (_, f) -> !f.isFolder && f.name.endsWith(".fit", true) && f.size in 50..1500 }
+        val ours = small.sortedByDescending { it.second.modified }.take(80).mapNotNull { (folder, f) ->
+            runCatching { FitFiles.describePlan(ByteArrayInputStream(mtp.read(f))) }.getOrNull()
+                ?.takeIf { "from this app" in it }?.let { "  $folder/${f.name}: $it" }
+        }
+        if (ours.isEmpty()) log("  none found") else ours.forEach { log(it) }
+        log("  (checked ${minOf(small.size, 80)} of ${small.size} small FIT files)")
+
+        files("Schedule").firstOrNull()?.let { log("Schedule contents:"); FitFiles.dump(mtp.read(it)).forEach { l -> log("  $l") } }
+        files("Workouts").firstOrNull { it.size < 5000 }?.let {
+            log("One of the watch's own workouts, to compare with ours:")
+            FitFiles.dump(mtp.read(it)).forEach { l -> log("  $l") }
+        }
+        log("✓ Done")
     }
 
     suspend fun fetchRecent(log: Log) = session(log) { mtp ->
@@ -186,32 +237,53 @@ class GarminUsb(private val context: Context) {
     }
 
     private suspend fun session(log: Log, block: suspend (Session) -> Unit) {
-        val device = usb.deviceList.values.firstOrNull { it.vendorId == GARMIN_VENDOR_ID }
-            ?: error("No Garmin device on USB. Run 'Check connection' for details.")
-        if (device.productId == GARMIN_MODE_PRODUCT_ID) {
-            error("The watch is in Garmin mode, not MTP. Choose MTP on the watch, wait 10 seconds, then try again.")
-        }
-        if (!usb.hasPermission(device) && !askPermission(device)) error("USB permission was not granted")
-        val mtp = withContext(Dispatchers.IO) { open(device) }
+        busy = true
         try {
-            // Log lines go back to the UI thread; the USB work stays on IO.
-            withContext(Dispatchers.IO) { block(Session(mtp)) }
+            val mtp = connect(log)
+            try {
+                withContext(Dispatchers.IO) { block(Session(mtp)) }
+            } finally {
+                mtp.close()
+            }
         } finally {
-            mtp.close()
+            busy = false
         }
     }
 
-    private fun open(device: UsbDevice): MtpDevice {
-        repeat(2) { attempt ->
-            val connection = usb.openDevice(device) ?: error("Android could not open the USB device")
-            // Second try: take the interface from whatever else holds it, usually Android's own file browser.
-            if (attempt == 1) for (i in 0 until device.interfaceCount) connection.claimInterface(device.getInterface(i), true)
-            val mtp = MtpDevice(device)
-            if (mtp.open(connection)) return mtp
-            connection.close()
-            Thread.sleep(500)
+    /** Waits for the watch to finish connecting. It appears first in Garmin mode, then again as an MTP device. */
+    private suspend fun connect(log: Log): MtpDevice {
+        var last = ""
+        suspend fun say(line: String) { if (line != last) { last = line; log(line) } }
+        val deadline = SystemClock.elapsedRealtime() + 45_000
+        while (SystemClock.elapsedRealtime() < deadline) {
+            val device = watch()
+            when {
+                device == null -> say("Waiting for the watch. Plug it in through the hub.")
+                device.productId == GARMIN_MODE_PRODUCT_ID -> say("Waiting for MTP mode. If the watch asks to use MTP, say yes.")
+                !usb.hasPermission(device) -> {
+                    say("Waiting for USB access. Tap OK when Android asks.")
+                    delay(1000) // lets Android's own prompt appear first, which takes the focus from this app
+                    if (inFront() && !usb.hasPermission(device)) askPermission(device)
+                }
+                else -> {
+                    val mtp = withContext(Dispatchers.IO) { open(device) }
+                    if (mtp != null) return mtp
+                    say("Watch found but busy, retrying…")
+                }
+            }
+            delay(1000)
         }
-        error("The watch is on USB but would not open an MTP session. Set USB Mode to MTP on the watch, close any file manager, then reconnect.")
+        error("Gave up after 45 seconds. Last step: $last")
+    }
+
+    private fun open(device: UsbDevice): MtpDevice? {
+        val connection = usb.openDevice(device) ?: return null
+        // Takes the interface from whatever else holds it, usually Android's own file browser.
+        for (i in 0 until device.interfaceCount) connection.claimInterface(device.getInterface(i), true)
+        val mtp = MtpDevice(device)
+        if (mtp.open(connection)) return mtp
+        connection.close()
+        return null
     }
 
     private suspend fun askPermission(device: UsbDevice): Boolean = withTimeoutOrNull(60_000) {

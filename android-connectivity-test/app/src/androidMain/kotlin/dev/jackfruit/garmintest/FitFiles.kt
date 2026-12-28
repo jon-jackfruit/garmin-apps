@@ -118,6 +118,20 @@ object FitFiles {
         return what + if (ours) "  [from this app]" else ""
     }
 
+    /** Every message and field, for comparing files. Serial numbers other than this app's are hidden. */
+    fun dump(bytes: ByteArray): List<String> {
+        val lines = mutableListOf<String>()
+        val decode = Decode()
+        val listener = MesgListener { mesg ->
+            lines += mesg.name + ": " + mesg.fields.joinToString(", ") { f ->
+                val hidden = f.name == "serial_number" && (f.value as? Number)?.toLong() != SERIAL
+                "${f.name}=${if (hidden) "(hidden)" else f.value}"
+            }
+        }
+        decode.read(bytes.inputStream(), listener)
+        return lines
+    }
+
     /** One line per session, including the planned workout's name if the activity was recorded from one. */
     fun summarise(input: InputStream): List<String> {
         val messages = FitDecoder().decode(input)

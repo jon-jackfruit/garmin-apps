@@ -31,7 +31,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val usb = GarminUsb(this)
+        val usb = GarminUsb(this, inFront = ::hasWindowFocus)
         val health = HealthConnect(this) { wanted ->
             CompletableDeferred<Set<String>>().also { healthResult = it; healthPermissions.launch(wanted) }.await()
         }
@@ -49,6 +49,7 @@ class MainActivity : ComponentActivity() {
                     TestAction("Check import", usb::checkImport),
                     TestAction("Fetch recent", usb::fetchRecent),
                 ),
+                status = usb.status(),
             ),
             TestOption(
                 "2. Intervals.icu: send",
@@ -83,7 +84,7 @@ class MainActivity : ComponentActivity() {
     private fun TestOption.onMainLog() = TestOption(
         title, about,
         actions.map { a -> TestAction(a.label) { log -> a.run { line -> ui.launch(Dispatchers.Main) { log(line) } } } },
-        key,
+        key, status,
     )
 
     private fun keyField(label: String, name: String): KeyField {

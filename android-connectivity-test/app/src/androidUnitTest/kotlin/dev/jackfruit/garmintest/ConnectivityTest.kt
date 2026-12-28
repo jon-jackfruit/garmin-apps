@@ -49,6 +49,12 @@ class ConnectivityTest {
             FitFiles.describePlan(FitFiles.scheduleFile(sampleWeek, start).bytes.inputStream()))
     }
 
+    @Test fun dumpsEveryMessage() {
+        val lines = FitFiles.dump(FitFiles.scheduleFile(sampleWeek, start).bytes)
+        assertEquals(6, lines.size)
+        assertTrue(lines.last(), lines.last().startsWith("schedule: ") && "serial_number=165001" in lines.last())
+    }
+
     @Test fun readsWatchCapabilities() {
         val xml = """<Device><MassStorageMode>
             <DataType><Name>FIT_TYPE_4</Name><File><Location><Path>Garmin/Activity</Path></Location><TransferDirection>OutputFromUnit</TransferDirection></File></DataType>

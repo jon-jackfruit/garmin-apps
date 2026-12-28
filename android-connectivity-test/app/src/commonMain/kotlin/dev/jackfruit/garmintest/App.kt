@@ -12,6 +12,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 
 typealias Log = (String) -> Unit
@@ -25,6 +26,7 @@ class TestOption(
     val about: String,
     val actions: List<TestAction>,
     val key: KeyField? = null,
+    val status: Flow<String>? = null,
 )
 
 /** What the phone provides for the log: storage that survives a restart, details for the report, and ways to send it. */
@@ -99,6 +101,10 @@ private fun OptionCard(option: TestOption, enabled: Boolean, onRun: (TestAction)
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(option.title, style = MaterialTheme.typography.titleMedium)
             Text(option.about, style = MaterialTheme.typography.bodyMedium)
+            option.status?.let {
+                val status by it.collectAsState("")
+                Text(status, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            }
             option.key?.let { field ->
                 var value by remember { mutableStateOf(field.load()) }
                 OutlinedTextField(
