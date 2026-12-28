@@ -34,3 +34,28 @@ jobs:
           path: android-connectivity-test/garmin-test-${{ github.run_number }}.apk
           archive: false
           if-no-files-found: error
+
+  # Installs the APK on an emulator, runs a USB check and copies a report. Fails if the app crashes.
+  smoke:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v7
+        with:
+          path: apk
+      - name: Allow hardware acceleration
+        run: sudo chmod 666 /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          script: bash android-connectivity-test/smoke-test.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: smoke-test
+          path: smoke/
