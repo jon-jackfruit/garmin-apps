@@ -2,6 +2,8 @@
 
 Garmin Connect IQ apps, developed on Linux with a Nix flake dev shell.
 
+The Android training planner is in [`training-app`](training-app/README.md).
+
 The Android phone app that tests ways of connecting to the watch is in [`android-connectivity-test`](android-connectivity-test/README.md). GitHub Actions builds it.
 
 ## Nix setup

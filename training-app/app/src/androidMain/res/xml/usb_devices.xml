@@ -1,0 +1,2 @@
+<!-- Forerunner 165 Music in MTP mode (091e:5151). Leaving out Garmin mode avoids a prompt for a connection we cannot use. -->
+<resources><usb-device vendor-id="2334" product-id="20817" /></resources>

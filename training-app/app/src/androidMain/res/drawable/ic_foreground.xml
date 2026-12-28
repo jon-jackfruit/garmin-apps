@@ -1,0 +1,6 @@
+<!-- Four rising bars: training that builds week by week. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M34,62h7v12h-7zM45,53h7v21h-7zM56,44h7v30h-7z" />
+    <path android:fillColor="#FFF2B84B" android:pathData="M67,34h7v40h-7z" />
+</vector>

@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# Run by CI with an emulator attached. Walks through every screen and keeps a screenshot of each.
+set -euo pipefail
+app=dev.jackfruit.training
+mkdir -p smoke
+n=0
+shot() { n=$((n + 1)); adb exec-out screencap -p > "smoke/$(printf %02d $n)-$1.png"; }
+# Taps the first thing on screen whose text or description matches.
+tap() {
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null
+  adb pull /sdcard/ui.xml smoke/ui.xml >/dev/null
+  read -r x y < <(python3 - "$1" <<'PY'
+import re, sys
+import xml.etree.ElementTree as ET
+for n in ET.parse("smoke/ui.xml").iter("node"):
+    if sys.argv[1] in (n.get("text"), n.get("content-desc")):
+        a, b, c, d = map(int, re.findall(r"\d+", n.get("bounds")))
+        print((a + c) // 2, (b + d) // 2)
+        break
+else:
+    sys.exit(f"Not on screen: {sys.argv[1]}")
+PY
+  )
+  adb shell input tap "$x" "$y"
+  sleep 3
+}
+start() { adb shell am start -W -n $app/.MainActivity >/dev/null; sleep 6; }
+
+adb install -r "$(find apk -name '*.apk' | head -1)"
+adb shell settings put global hide_error_dialogs 1 # the emulator's own apps can hang while it boots
+adb logcat -c
+trap 'adb logcat -d > smoke/logcat.txt; grep -A25 "FATAL EXCEPTION" smoke/logcat.txt || true' EXIT
+start
+shot empty
+tap "Choose a plan"; shot choose
+tap "Faster 5K"; shot customise
+tap "Half"
+adb shell input swipe 500 1500 500 500; sleep 2; shot customise-more
+tap "Create plan"
+tap "Previous week" || true
+tap "Next week"; shot week
+tap "Next week"
+tap "$(python3 - <<'PY'
+import xml.etree.ElementTree as ET
+print(next(n.get("text") for n in ET.parse("smoke/ui.xml").iter("node") if n.get("text").startswith("Intervals")))
+PY
+)"; shot workout
+tap "Back"
+tap "Send to watch"; shot send
+adb shell input keyevent BACK; sleep 2
+tap "More"; tap "My plans"; shot plans
+tap "Add a plan"; tap "Strength"; shot choose-strength
+tap "More strength"; tap "Create plan"; shot week-two-plans
+tap "History"; shot history-empty
+
+# Fill in some history to see that screen with data, and to check that saved data loads.
+adb shell am force-stop $app
+adb shell run-as $app cat files/data.json > smoke/data.json
+python3 - <<'PY'
+import json
+d = json.load(open("smoke/data.json"))
+assert len(d["plans"]) == 2, d["plans"]
+d["activities"] = [
+    dict(id="a#0", file="a", start="2026-12-27T10:05:00", sport="RUNNING", metres=9160.0, seconds=4221.0, averageHeartRate=139, maxHeartRate=158, ascent=74, calories=640),
+    dict(id="b#0", file="b", start="2026-12-14T15:52:00", sport="CYCLING", metres=6950.0, seconds=2242.0, averageHeartRate=98),
+    dict(id="c#0", file="c", start="2026-12-05T14:18:00", sport="RUNNING", metres=5240.0, seconds=2048.0, averageHeartRate=147, workout="Base"),
+    dict(id="d#0", file="d", start="2026-11-30T18:00:00", sport="STRENGTH_TRAINING", seconds=2700.0, averageHeartRate=112, sets=15),
+]
+json.dump(d, open("smoke/data.json", "w"))
+PY
+adb push smoke/data.json /data/local/tmp/data.json >/dev/null
+adb shell "run-as $app sh -c 'cat /data/local/tmp/data.json > files/data.json'"
+start
+tap "History"; shot history
+tap "Base"; shot activity
+adb shell input keyevent BACK; sleep 2
+adb shell cmd uimode night yes; sleep 3
+tap "Calendar"; tap "Next week"; shot week-dark
+adb shell pidof $app
+if adb logcat -d | grep -q "FATAL EXCEPTION"; then exit 1; fi

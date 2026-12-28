@@ -1,0 +1,28 @@
+# Training app (Android)
+
+Makes running, cycling and strength plans, sends them to a Garmin watch over USB, and shows the activities on the watch. Built with Kotlin Multiplatform and Compose Multiplatform, with Android as the only target.
+
+## Using it
+
+1. **Choose a plan** and set where you are now, your target, the number of weeks and your training days.
+2. **Send to watch** copies the next 7 or 14 days. Unplug the watch and the workouts appear in its training calendar.
+3. **Update from watch** adds new activities to the history.
+
+The phone needs a USB hub between it and the watch, and the watch's USB Mode set to MTP. Tested with a Forerunner 165 Music.
+
+## Plans
+
+Each plan aims for a longer distance, a faster time or more hours a week. The load grows steadily, with a lighter week every fourth week and an easier week before a distance or time goal. The rules are in `Generator.kt`.
+
+## Get the APK
+
+Each push that changes this folder runs the **Training app APK** workflow. Open the run in a browser while signed in to GitHub and download the `.apk` under **Artifacts**.
+
+`debug.keystore` is a development key, committed so that new builds install over old ones and keep your data. Don't publish an app signed with it.
+
+## Layout
+
+- `commonMain`: plan generator, app state and screens
+- `androidMain`: FIT files (Garmin's FIT SDK), USB, storage
+
+**More > Copy report** copies a log for bug reports.

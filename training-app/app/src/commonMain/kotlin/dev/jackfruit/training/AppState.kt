@@ -1,0 +1,128 @@
+package dev.jackfruit.training
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.DayOfWeek
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.isoDayNumber
+import kotlinx.datetime.minus
+import kotlinx.datetime.plus
+import kotlin.random.Random
+
+sealed interface Screen {
+    data object Home : Screen
+    data object ChoosePlan : Screen
+    data class Customise(val spec: PlanSpec) : Screen
+    data class Detail(val item: Scheduled) : Screen
+    data object Plans : Screen
+}
+
+enum class Tab { Calendar, History }
+
+enum class WatchTask { Send, Fetch }
+
+sealed interface TaskState {
+    data object Idle : TaskState
+    data class Running(val message: String) : TaskState
+    data class Done(val message: String) : TaskState
+    data class Failed(val message: String) : TaskState
+}
+
+fun LocalDate.monday() = minus(dayOfWeek.isoDayNumber - 1, DateTimeUnit.DAY)
+
+class AppState(
+    private val storage: Storage,
+    private val watch: Watch,
+    private val scope: CoroutineScope,
+    private val now: () -> Pair<LocalDate, Long>,
+    val report: () -> String,
+    private val log: (String) -> Unit,
+) {
+    private val saved = storage.load()
+    val plans = mutableStateListOf<Plan>().apply { addAll(saved.plans) }
+    val activities = mutableStateListOf<Activity>().apply { addAll(saved.activities) }
+
+    val today get() = now().first
+    var tab by mutableStateOf(Tab.Calendar)
+    var weekStart by mutableStateOf(today.monday())
+    val watchStatus = watch.status
+    var task by mutableStateOf<TaskState>(TaskState.Idle)
+        private set
+
+    private val stack = mutableStateListOf<Screen>(Screen.Home)
+    val screen get() = stack.last()
+    val canGoBack get() = stack.size > 1
+    fun open(screen: Screen) { stack.add(screen) }
+    fun back() { if (canGoBack) stack.removeAt(stack.lastIndex) }
+
+    fun week(monday: LocalDate): List<Scheduled> = between(monday, monday.plus(6, DateTimeUnit.DAY))
+
+    fun upcoming(weeks: Int): List<Scheduled> = between(today, today.plus(weeks * 7 - 1, DateTimeUnit.DAY))
+
+    private fun between(first: LocalDate, last: LocalDate) =
+        plans.flatMap { plan -> plan.workouts.map { Scheduled(plan, it) } }.filter { it.date in first..last }.sortedBy { it.date }
+
+    /** Plans start on a Monday: this week's if it has only just begun, otherwise next week's. */
+    fun defaultStart(): LocalDate =
+        if (today.dayOfWeek == DayOfWeek.MONDAY) today else today.monday().plus(7, DateTimeUnit.DAY)
+
+    fun addPlan(spec: PlanSpec, start: LocalDate) {
+        plans.add(Plan(Random.nextLong(1, Int.MAX_VALUE.toLong()), now().second, spec, start, buildWorkouts(spec)))
+        save()
+        stack.clear()
+        stack.add(Screen.Home)
+        tab = Tab.Calendar
+        weekStart = start
+    }
+
+    fun deletePlan(plan: Plan) {
+        plans.remove(plan)
+        save()
+    }
+
+    fun clearTask() { if (task !is TaskState.Running) task = TaskState.Idle }
+
+    fun send(weeks: Int) = run("Send") { progress ->
+        val workouts = upcoming(weeks)
+        watch.send(workouts, progress)
+        "Sent ${workouts.size} ${if (workouts.size == 1) "workout" else "workouts"}. Unplug your watch and wait about a minute. " +
+            "They will appear in its training calendar."
+    }
+
+    fun fetch() = run("Fetch") { progress ->
+        val new = watch.fetch(activities.map { it.file }.toSet(), progress)
+        activities.addAll(new)
+        activities.sortByDescending { it.start }
+        save()
+        when (new.size) {
+            0 -> "No new activities."
+            1 -> "Added 1 activity."
+            else -> "Added ${new.size} activities."
+        }
+    }
+
+    private fun run(name: String, block: suspend ((String) -> Unit) -> String) {
+        if (task is TaskState.Running) return
+        log("▶ $name")
+        val progress: (String) -> Unit = { log(it); task = TaskState.Running(it) }
+        progress("Connecting to your watch…")
+        scope.launch {
+            task = try {
+                TaskState.Done(block(progress)).also { log("✓ ${it.message}") }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                log("✗ ${e.stackTraceToString().lines().take(12).joinToString("\n")}")
+                TaskState.Failed(e.message ?: "Something went wrong.")
+            }
+        }
+    }
+
+    private fun save() = storage.save(Saved(plans.toList(), activities.toList()))
+}

@@ -1,0 +1,69 @@
+name: Training app APK
+
+on:
+  push:
+    paths:
+      - "training-app/**"
+      - ".github/workflows/training-app.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: training-app
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Test and build
+        run: ./gradlew --stacktrace :app:testDebugUnitTest :app:assembleDebug
+      - name: Name the APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk "training-app-${{ github.run_number }}.apk"
+      # archive: false uploads the bare .apk, so a phone can install it without unzipping.
+      - uses: actions/upload-artifact@v7
+        with:
+          path: training-app/training-app-${{ github.run_number }}.apk
+          archive: false
+          if-no-files-found: error
+
+  # Installs the APK on an emulator, walks through every screen. Fails if the app crashes.
+  smoke:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v8
+        with:
+          path: apk
+      - name: Allow hardware acceleration
+        run: sudo chmod 666 /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          script: bash training-app/smoke-test.sh
+      - name: Print results
+        if: always()
+        run: |
+          python3 -c "import xml.etree.ElementTree as E;[print(n.get('text')) for n in E.parse('smoke/ui.xml').iter('node') if n.get('text')]" || true
+          pip install -q --break-system-packages pillow || true
+          for f in smoke/*.png; do
+            python3 -c "import sys,io,base64;from PIL import Image;i=Image.open(sys.argv[1]).convert('RGB');i.thumbnail((1100,1100));b=io.BytesIO();i.save(b,'JPEG',quality=55);print('IMG',sys.argv[1],base64.b64encode(b.getvalue()).decode())" "$f" || true
+          done
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: smoke-test
+          path: smoke/
