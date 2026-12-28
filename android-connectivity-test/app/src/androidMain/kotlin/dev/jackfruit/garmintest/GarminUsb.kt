@@ -139,40 +139,43 @@ class GarminUsb(private val context: Context, private val inFront: () -> Boolean
 
     /** After the watch has been unplugged and reconnected: did it take the files in, or reject them? */
     suspend fun checkImport(log: Log) = session(log) { mtp ->
-        val folders = mtp.children(mtp.garminFolder()).filter { it.isFolder }
-        fun files(name: String) =
-            folders.firstOrNull { it.name.equals(name, true) }?.let(mtp::children).orEmpty().filter { !it.isFolder }
-        val waiting = files("NewFiles").filter { it.name.startsWith("GT", true) }
+        log("Searching every folder on the watch…")
+        val all = mtp.walk(mtp.garminFolder(), "", skip = setOf("Audio", "Activity"))
+        val waiting = all.filter { it.path.startsWith("NewFiles/", true) && it.item.name.startsWith("GT", true) }
         if (waiting.isNotEmpty()) {
-            log("✗ ${waiting.size} sent file(s) are still waiting in NewFiles: ${waiting.joinToString { it.name }}")
+            log("✗ ${waiting.size} sent file(s) are still waiting in NewFiles: ${waiting.joinToString { it.item.name }}")
             log("Unplug the watch, wait a minute, plug it back in, then tap Check import again.")
             return@session
         }
-        for (name in listOf("NewFiles", "Workouts", "Schedule", "Quarantine")) {
-            val files = files(name)
-            log("$name: ${files.size} file(s)")
-            for (item in files.sortedByDescending { it.modified }.take(15)) {
-                val about = if (!item.name.endsWith(".fit", true)) "" else
-                    runCatching { FitFiles.describePlan(ByteArrayInputStream(mtp.read(item))) }.getOrElse { "could not read: ${it.message}" }
-                log("  ${item.name} (${item.size} bytes) $about")
-            }
-        }
-        log("Looking for this app's files in every folder:")
-        val small = folders.flatMap { folder -> mtp.children(folder).map { folder.name to it } }
-            .filter { (_, f) -> !f.isFolder && f.name.endsWith(".fit", true) && f.size in 50..1500 }
-        val ours = small.sortedByDescending { it.second.modified }.take(80).mapNotNull { (folder, f) ->
-            runCatching { FitFiles.describePlan(ByteArrayInputStream(mtp.read(f))) }.getOrNull()
-                ?.takeIf { "from this app" in it }?.let { "  $folder/${f.name}: $it" }
-        }
-        if (ours.isEmpty()) log("  none found") else ours.forEach { log(it) }
-        log("  (checked ${minOf(small.size, 80)} of ${small.size} small FIT files)")
+        val subfolders = all.filter { it.item.isFolder && "/" in it.path }.map { it.path }
+        log("Subfolders: ${subfolders.joinToString().ifEmpty { "none" }}")
+        val planning = all.filter { !it.item.isFolder && it.path.substringBefore('/').lowercase() in setOf("workouts", "schedule", "calendar", "coach") }
+        log("Files in Workouts, Schedule, Calendar and Coach:")
+        planning.take(60).forEach { log("  ${it.path} (${it.item.size} bytes)") }
 
-        files("Schedule").firstOrNull()?.let { log("Schedule contents:"); FitFiles.dump(mtp.read(it)).forEach { l -> log("  $l") } }
-        files("Workouts").firstOrNull { it.size < 5000 }?.let {
-            log("One of the watch's own workouts, to compare with ours:")
-            FitFiles.dump(mtp.read(it)).forEach { l -> log("  $l") }
+        // Workouts can be anywhere, so read every small FIT file. The likely folders go first in case there are many.
+        val candidates = all.filter { !it.item.isFolder && it.item.name.endsWith(".fit", true) && it.item.size in 50..20_000 }
+            .sortedBy { it !in planning }.take(200)
+        val workouts = candidates.mapNotNull { file ->
+            runCatching { FitFiles.readWorkout(mtp.read(file.item)) }.getOrNull()?.let { file.path to it }
         }
-        log("✓ Done")
+        log("Workouts found (${candidates.size} files read):")
+        workouts.forEach { (path, w) -> log("  \"${w.name}\" in $path") }
+
+        val schedule = all.firstOrNull { it.path.equals("Schedule/Schedule.fit", true) }
+        if (schedule == null) {
+            log("✗ No Schedule/Schedule.fit on the watch")
+            return@session
+        }
+        log("Calendar entries:")
+        val entries = FitFiles.readSchedule(mtp.read(schedule.item))
+        var linked = 0
+        for (entry in entries) {
+            val match = workouts.firstOrNull { it.second.id == entry.workout }
+            if (match != null) linked++
+            log("  ${entry.date}: " + (match?.let { "✓ \"${it.second.name}\" (${it.first})" } ?: "✗ its workout is not on the watch"))
+        }
+        log("${if (linked == entries.size) "✓" else "✗"} $linked of ${entries.size} calendar entries have their workout")
     }
 
     suspend fun fetchRecent(log: Log) = session(log) { mtp ->
@@ -197,6 +200,8 @@ class GarminUsb(private val context: Context, private val inFront: () -> Boolean
 
     private class Item(val handle: Int, val storage: Int, val name: String, val isFolder: Boolean, val size: Int, val modified: Long)
 
+    private class Found(val path: String, val item: Item)
+
     private inner class Session(val device: MtpDevice) {
         val deviceInfo get() = device.deviceInfo
 
@@ -207,6 +212,13 @@ class GarminUsb(private val context: Context, private val inFront: () -> Boolean
             }
             error("No GARMIN folder found in ${storages.size} storage area(s)")
         }
+
+        /** Everything under [folder], with paths. Folders in [skip] are left out, as they can be very large. */
+        fun walk(folder: Item, path: String, skip: Set<String>, depth: Int = 4): List<Found> =
+            children(folder).filter { it.name !in skip }.flatMap { child ->
+                val here = Found(path + child.name, child)
+                if (child.isFolder && depth > 1) listOf(here) + walk(child, "$path${child.name}/", skip, depth - 1) else listOf(here)
+            }
 
         fun children(folder: Item) = children(folder.storage, folder.handle)
 

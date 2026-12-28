@@ -55,15 +55,20 @@ class ConnectivityTest {
         assertTrue(lines.last(), lines.last().startsWith("schedule: ") && "serial_number=165001" in lines.last())
     }
 
-    @Test fun weekMatchesGarminConnectFormat() {
+    @Test fun weekHasCreatorCapabilitiesAndExerciseNames() {
         val m = FitDecoder().decode(FitFiles.workoutFile(sampleWeek[2], start).bytes.inputStream())
-        val id = m.fileIdMesgs.single()
-        assertEquals(1, id.manufacturer)
-        assertEquals(65534, id.product)
-        assertTrue(id.timeCreated.date.toInstant() < start.atStartOfDay().toInstant(java.time.ZoneOffset.UTC))
+        assertTrue(m.fileIdMesgs.single().timeCreated.date.toInstant() < start.atStartOfDay().toInstant(java.time.ZoneOffset.UTC))
         assertEquals(32L, m.workoutMesgs.single().capabilities)
         assertEquals(1, m.fileCreatorMesgs.size)
         assertEquals(3, m.exerciseTitleMesgs.size)
+    }
+
+    @Test fun calendarEntriesMatchTheirWorkouts() {
+        val workouts = sampleWeek.map { FitFiles.readWorkout(FitFiles.workoutFile(it, start).bytes)!! }
+        val entries = FitFiles.readSchedule(FitFiles.scheduleFile(sampleWeek, start).bytes)
+        assertEquals(workouts.map { it.id }, entries.map { it.workout })
+        assertEquals(sampleWeek.map { start.plusDays(it.day.toLong()) }, entries.map { it.date })
+        assertEquals(null, FitFiles.readWorkout(FitFiles.scheduleFile(sampleWeek, start).bytes))
     }
 
     @Test fun formatTestsHaveDifferentNamesAndIds() {

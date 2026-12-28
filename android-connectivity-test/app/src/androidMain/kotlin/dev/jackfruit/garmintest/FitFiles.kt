@@ -19,6 +19,13 @@ enum class Format(val about: String) {
     LIKE_CONNECT("also names Garmin Connect as the source"),
 }
 
+/** What identifies a FIT file. A schedule entry points at its workout with these. */
+data class FitIdentity(val manufacturer: Int?, val product: Int?, val serial: Long?, val created: Long?)
+
+class FoundWorkout(val id: FitIdentity, val name: String)
+
+class ScheduleEntry(val date: LocalDate, val workout: FitIdentity)
+
 /** Writes and reads FIT files with Garmin's official FIT SDK. */
 object FitFiles {
     private const val SERIAL = 165_001L
@@ -36,6 +43,9 @@ object FitFiles {
     private fun createdAt(w: PlannedWorkout, start: LocalDate) =
         fitSeconds(start.plusDays(w.day - 30L).atStartOfDay()) + w.day
 
+    /** The format the app sends. Every format was accepted, so this one names the app as a developer, not Garmin. */
+    private val sent = Format.FULL
+
     /** The same short run written in every [Format]. */
     fun formatTests(now: LocalDateTime): List<FitFile> = Format.entries.mapIndexed { i, format ->
         val letter = 'A' + i
@@ -45,7 +55,7 @@ object FitFiles {
 
     fun workoutFile(w: PlannedWorkout, start: LocalDate): FitFile {
         val date = start.plusDays(w.day.toLong()).format(DateTimeFormatter.BASIC_ISO_DATE)
-        return FitFile("GT$date.fit", workoutBytes(w, createdAt(w, start), Format.LIKE_CONNECT))
+        return FitFile("GT$date.fit", workoutBytes(w, createdAt(w, start), sent))
     }
 
     private fun workoutBytes(w: PlannedWorkout, created: Long, format: Format): ByteArray {
@@ -87,7 +97,7 @@ object FitFiles {
 
     /** One file that puts every workout on its date in the watch's training calendar. */
     fun scheduleFile(plan: List<PlannedWorkout>, start: LocalDate): FitFile {
-        val format = Format.LIKE_CONNECT
+        val format = sent
         val entries = plan.map { w ->
             ScheduleMesg().apply {
                 manufacturer = maker(format).first
@@ -162,6 +172,23 @@ object FitFiles {
             ?: "nothing recognised"
         return what + if (ours) "  [from this app]" else ""
     }
+
+    /** Null if the file is not a workout. */
+    fun readWorkout(bytes: ByteArray): FoundWorkout? {
+        val m = FitDecoder().decode(bytes.inputStream())
+        val name = m.workoutMesgs.firstOrNull()?.wktName ?: return null
+        val id = m.fileIdMesgs.firstOrNull() ?: return null
+        return FoundWorkout(FitIdentity(id.manufacturer, id.product, id.serialNumber, id.timeCreated?.timestamp), name)
+    }
+
+    fun readSchedule(bytes: ByteArray): List<ScheduleEntry> =
+        FitDecoder().decode(bytes.inputStream()).scheduleMesgs.mapNotNull { s ->
+            val time = s.scheduledTime ?: return@mapNotNull null
+            ScheduleEntry(
+                fitEpoch.plusSeconds(time).toLocalDate(),
+                FitIdentity(s.manufacturer, s.product, s.serialNumber, s.timeCreated?.timestamp),
+            )
+        }
 
     /** Every message and field, for comparing files. Serial numbers other than this app's are hidden. */
     fun dump(bytes: ByteArray): List<String> {
