@@ -66,9 +66,16 @@ tap "Repeat every week"; shot add-weekly
 tap "Add [0-9]* sessions"
 shot week-with-strength
 tap "Strength for runners"; shot strength-workout
+tap "Romanian deadlift"; shot how-to
+adb shell input swipe 500 1800 500 500; sleep 2; shot how-to-more
+tap "Back"
 tap "Remove session"; shot remove; tap "Remove this and*"; shot week-removed
 tap "Send to watch"; shot send
 adb shell input keyevent BACK; sleep 2
+tap "More"; tap "Exercises"; shot exercises
+adb shell input swipe 500 1800 500 500; sleep 2
+tap "Strap row"; shot how-to-straps
+tap "Back"; tap "Back"
 tap "More"; tap "My plans"; shot plans
 tap "Add a plan"; tap "Strength"; shot choose-strength
 tap "More strength"; tap "Create plan"; shot week-two-plans
@@ -102,5 +109,6 @@ tap "Weeks"
 adb shell cmd uimode night yes; sleep 3
 shot progress-dark
 tap "Calendar"; tap "Next week"; shot week-dark
+tap "More"; tap "Exercises"; tap "Goblet squat"; shot how-to-dark
 adb shell pidof $app
 if adb logcat -d | grep -q "FATAL EXCEPTION"; then exit 1; fi

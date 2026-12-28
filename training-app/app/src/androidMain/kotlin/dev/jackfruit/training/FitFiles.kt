@@ -138,6 +138,8 @@ object FitFiles {
         Exercise.StepUp -> ExerciseCategory.SQUAT to SquatExerciseName.DUMBBELL_STEP_UP
         Exercise.SidePlank -> ExerciseCategory.PLANK to PlankExerciseName.SIDE_PLANK
         Exercise.DeadBug -> ExerciseCategory.HIP_STABILITY to HipStabilityExerciseName.DEAD_BUG
+        Exercise.StrapRow -> ExerciseCategory.ROW to RowExerciseName.SUSPENDED_INVERTED_ROW
+        Exercise.StrapLegCurl -> ExerciseCategory.LEG_CURL to LegCurlExerciseName.LEG_CURL
     }
 
     private fun encode(messages: List<Mesg>): ByteArray {

@@ -60,6 +60,8 @@ enum class Exercise(val label: String, val sides: Int = 1) {
     StepUp("Dumbbell step-up, each leg", 2),
     SidePlank("Side plank, swap halfway"),
     DeadBug("Dead bug, each side", 2),
+    StrapRow("Strap row"),
+    StrapLegCurl("Strap hamstring curl"),
 }
 
 @Serializable

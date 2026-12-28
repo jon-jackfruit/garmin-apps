@@ -23,6 +23,8 @@ sealed interface Screen {
     data object Plans : Screen
     data class AddSession(val date: LocalDate) : Screen
     data object EditSession : Screen
+    data object Exercises : Screen
+    data class HowTo(val exercise: Exercise) : Screen
 }
 
 enum class Tab { Calendar, Progress, History }

@@ -2,6 +2,7 @@
 
 package dev.jackfruit.training
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -70,6 +72,7 @@ fun CalendarScreen(state: AppState, navigation: @Composable () -> Unit, copyRepo
                     IconButton({ menu = true }) { AppIcon(Res.drawable.more_vert, "More") }
                     DropdownMenu(menu, { menu = false }) {
                         if (!empty) DropdownMenuItem({ Text("My plans") }, { menu = false; state.open(Screen.Plans) })
+                        DropdownMenuItem({ Text("Exercises") }, { menu = false; state.open(Screen.Exercises) })
                         DropdownMenuItem({ Text("Copy report") }, { menu = false; copyReport() })
                     }
                 },
@@ -175,9 +178,9 @@ fun WorkoutScreen(state: AppState, item: Scheduled) {
                             "Repeat ${block.times} times", Modifier.padding(start = 16.dp, top = 16.dp),
                             style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
                         )
-                        block.steps.forEach { StepRow(it, workout.sport) }
+                        block.steps.forEach { HowToRow(state, it, workout.sport) }
                     } else {
-                        StepRow(block as Step, workout.sport)
+                        HowToRow(state, block as Step, workout.sport)
                     }
                 }
             }
@@ -197,6 +200,21 @@ fun WorkoutScreen(state: AppState, item: Scheduled) {
                 }
             },
         )
+    }
+}
+
+/** A step that opens its description, when it has one. */
+@Composable
+private fun HowToRow(state: AppState, step: Step, sport: Sport) {
+    val exercise = step.exercise?.takeIf { it in guides }
+    val figure = exercise?.figure
+    if (exercise == null || figure == null) return StepRow(step, sport)
+    Row(
+        Modifier.clickable(onClickLabel = "How to do it") { state.open(Screen.HowTo(exercise)) }.padding(start = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        FigureView(figure, { 1f }, Modifier.size(56.dp))
+        StepRow(step, sport, Modifier.weight(1f))
     }
 }
 
