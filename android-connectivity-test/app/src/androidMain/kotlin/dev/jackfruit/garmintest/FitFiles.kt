@@ -9,21 +9,48 @@ import java.time.format.DateTimeFormatter
 
 class FitFile(val name: String, val bytes: ByteArray)
 
+/** Ways of writing a workout file. Each adds something, to find out what the watch insists on. */
+enum class Format(val about: String) {
+    BASIC("only the fields in Garmin's FIT SDK example"),
+    FULL("adds the creator record and capabilities flag"),
+    PLAIN_STEPS("also leaves names off the steps"),
+
+    /** Matches a workout the watch received from Garmin Connect, including naming Connect as the source. */
+    LIKE_CONNECT("also names Garmin Connect as the source"),
+}
+
 /** Writes and reads FIT files with Garmin's official FIT SDK. */
 object FitFiles {
-    private const val PRODUCT = 1
     private const val SERIAL = 165_001L
     private val fitEpoch = LocalDateTime.of(1989, 12, 31, 0, 0)
 
     private fun fitSeconds(t: LocalDateTime) = t.toEpochSecond(ZoneOffset.UTC) - fitEpoch.toEpochSecond(ZoneOffset.UTC)
 
-    /** Fixed per workout and date, so that sending twice gives the same identity and the schedule can refer to it. */
+    private fun maker(format: Format) =
+        if (format == Format.LIKE_CONNECT) Manufacturer.GARMIN to GarminProduct.CONNECT else Manufacturer.DEVELOPMENT to 1
+
+    /**
+     * Fixed per workout and date, so that sending twice gives the same identity and the schedule can refer to it.
+     * Set 30 days before the workout, because a file "created" in the future might be refused.
+     */
     private fun createdAt(w: PlannedWorkout, start: LocalDate) =
-        fitSeconds(start.plusDays(w.day.toLong()).atStartOfDay()) + w.day
+        fitSeconds(start.plusDays(w.day - 30L).atStartOfDay()) + w.day
+
+    /** The same short run written in every [Format]. */
+    fun formatTests(now: LocalDateTime): List<FitFile> = Format.entries.mapIndexed { i, format ->
+        val letter = 'A' + i
+        val run = PlannedWorkout(0, "FORMAT $letter", PlanSport.RUN, sampleWeek[1].items)
+        FitFile("GTFMT$letter.fit", workoutBytes(run, fitSeconds(now) - 60 * i, format))
+    }
 
     fun workoutFile(w: PlannedWorkout, start: LocalDate): FitFile {
+        val date = start.plusDays(w.day.toLong()).format(DateTimeFormatter.BASIC_ISO_DATE)
+        return FitFile("GT$date.fit", workoutBytes(w, createdAt(w, start), Format.LIKE_CONNECT))
+    }
+
+    private fun workoutBytes(w: PlannedWorkout, created: Long, format: Format): ByteArray {
         val steps = mutableListOf<WorkoutStepMesg>()
-        fun add(step: Step) = steps.add(stepMesg(step).apply { messageIndex = steps.size })
+        fun add(step: Step) = steps.add(stepMesg(step, named = format < Format.PLAIN_STEPS).apply { messageIndex = steps.size })
         for (item in w.items) when (item) {
             is Step -> add(item)
             is Repeat -> {
@@ -43,17 +70,28 @@ object FitFiles {
             sport = if (w.sport == PlanSport.RUN) Sport.RUNNING else Sport.TRAINING
             subSport = if (w.sport == PlanSport.RUN) SubSport.GENERIC else SubSport.STRENGTH_TRAINING
             numValidSteps = steps.size
+            if (format >= Format.FULL) {
+                messageIndex = 0
+                capabilities = WorkoutCapabilities.TCX // the value Garmin Connect writes
+            }
         }
-        val date = start.plusDays(w.day.toLong()).format(DateTimeFormatter.BASIC_ISO_DATE)
-        return FitFile("GT$date.fit", encode(listOf(fileId(File.WORKOUT, createdAt(w, start)), header) + steps))
+        val creator = if (format >= Format.FULL) listOf(creator()) else emptyList()
+        // Exercise names go in their own messages at the end, as Garmin Connect does.
+        val exercises = w.items.flatMap { if (it is Repeat) it.steps else listOf(it as Step) }.mapNotNull { it.exercise }.distinct()
+        val titles = exercises.mapIndexed { i, exercise ->
+            val (category, name) = codes(exercise)
+            ExerciseTitleMesg().apply { messageIndex = i; exerciseCategory = category; exerciseName = name; setWktStepName(0, exercise.label) }
+        }
+        return encode(listOf(fileId(File.WORKOUT, created, format)) + creator + header + steps + titles)
     }
 
     /** One file that puts every workout on its date in the watch's training calendar. */
     fun scheduleFile(plan: List<PlannedWorkout>, start: LocalDate): FitFile {
+        val format = Format.LIKE_CONNECT
         val entries = plan.map { w ->
             ScheduleMesg().apply {
-                manufacturer = Manufacturer.DEVELOPMENT
-                product = PRODUCT
+                manufacturer = maker(format).first
+                product = maker(format).second
                 serialNumber = SERIAL
                 timeCreated = DateTime(createdAt(w, start))
                 type = Schedule.WORKOUT
@@ -61,19 +99,27 @@ object FitFiles {
                 scheduledTime = fitSeconds(start.plusDays(w.day.toLong()).atTime(12, 0))
             }
         }
-        return FitFile("GTSCHED.fit", encode(listOf(fileId(File.SCHEDULES, fitSeconds(start.atStartOfDay()))) + entries))
+        return FitFile("GTSCHED.fit", encode(listOf(fileId(File.SCHEDULES, fitSeconds(start.atStartOfDay()), format), creator()) + entries))
     }
 
-    private fun fileId(kind: File, created: Long) = FileIdMesg().apply {
+    private fun creator() = FileCreatorMesg().apply { hardwareVersion = 0; softwareVersion = 1 }
+
+    private fun fileId(kind: File, created: Long, format: Format) = FileIdMesg().apply {
         type = kind
-        manufacturer = Manufacturer.DEVELOPMENT
-        product = PRODUCT
+        manufacturer = maker(format).first
+        product = maker(format).second
         serialNumber = SERIAL
         timeCreated = DateTime(created)
     }
 
-    private fun stepMesg(s: Step) = WorkoutStepMesg().apply {
-        wktStepName = s.name
+    private fun codes(exercise: Exercise): Pair<Int, Int> = when (exercise) {
+        Exercise.GOBLET_SQUAT -> ExerciseCategory.SQUAT to SquatExerciseName.GOBLET_SQUAT
+        Exercise.PUSH_UP -> ExerciseCategory.PUSH_UP to PushUpExerciseName.PUSH_UP
+        Exercise.DUMBBELL_ROW -> ExerciseCategory.ROW to RowExerciseName.DUMBBELL_ROW
+    }
+
+    private fun stepMesg(s: Step, named: Boolean) = WorkoutStepMesg().apply {
+        if (named) wktStepName = s.name
         intensity = when (s.phase) {
             Phase.WARMUP -> Intensity.WARMUP
             Phase.WORK -> Intensity.ACTIVE
@@ -94,16 +140,15 @@ object FitFiles {
             targetType = WktStepTarget.OPEN
             targetValue = 0L
         }
-        when (s.exercise) {
-            Exercise.GOBLET_SQUAT -> { exerciseCategory = ExerciseCategory.SQUAT; exerciseName = SquatExerciseName.GOBLET_SQUAT }
-            Exercise.PUSH_UP -> { exerciseCategory = ExerciseCategory.PUSH_UP; exerciseName = PushUpExerciseName.PUSH_UP }
-            Exercise.DUMBBELL_ROW -> { exerciseCategory = ExerciseCategory.ROW; exerciseName = RowExerciseName.DUMBBELL_ROW }
-            null -> Unit
+        s.exercise?.let {
+            val (category, name) = codes(it)
+            exerciseCategory = category
+            exerciseName = name
         }
     }
 
     private fun encode(messages: List<Mesg>): ByteArray {
-        val encoder = BufferEncoder(Fit.ProtocolVersion.V2_0)
+        val encoder = BufferEncoder(Fit.ProtocolVersion.V1_0)
         messages.forEach(encoder::write)
         return encoder.close()
     }

@@ -51,8 +51,25 @@ class ConnectivityTest {
 
     @Test fun dumpsEveryMessage() {
         val lines = FitFiles.dump(FitFiles.scheduleFile(sampleWeek, start).bytes)
-        assertEquals(6, lines.size)
+        assertEquals(7, lines.size)
         assertTrue(lines.last(), lines.last().startsWith("schedule: ") && "serial_number=165001" in lines.last())
+    }
+
+    @Test fun weekMatchesGarminConnectFormat() {
+        val m = FitDecoder().decode(FitFiles.workoutFile(sampleWeek[2], start).bytes.inputStream())
+        val id = m.fileIdMesgs.single()
+        assertEquals(1, id.manufacturer)
+        assertEquals(65534, id.product)
+        assertTrue(id.timeCreated.date.toInstant() < start.atStartOfDay().toInstant(java.time.ZoneOffset.UTC))
+        assertEquals(32L, m.workoutMesgs.single().capabilities)
+        assertEquals(1, m.fileCreatorMesgs.size)
+        assertEquals(3, m.exerciseTitleMesgs.size)
+    }
+
+    @Test fun formatTestsHaveDifferentNamesAndIds() {
+        val all = FitFiles.formatTests(start.atTime(12, 0)).map { FitDecoder().decode(it.bytes.inputStream()) }
+        assertEquals(listOf("FORMAT A", "FORMAT B", "FORMAT C", "FORMAT D"), all.map { it.workoutMesgs.single().wktName })
+        assertEquals(4, all.map { it.fileIdMesgs.single().timeCreated.timestamp }.toSet().size)
     }
 
     @Test fun readsWatchCapabilities() {

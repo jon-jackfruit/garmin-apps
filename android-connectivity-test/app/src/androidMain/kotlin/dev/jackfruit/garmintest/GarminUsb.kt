@@ -25,6 +25,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.time.LocalDate
+import java.time.LocalDateTime
 import kotlin.coroutines.resume
 
 private const val GARMIN_VENDOR_ID = 0x091E
@@ -107,9 +108,17 @@ class GarminUsb(private val context: Context, private val inFront: () -> Boolean
         }
     }
 
-    suspend fun sendWeek(log: Log) = session(log) { mtp ->
+    suspend fun sendWeek(log: Log) {
         val start = LocalDate.now()
-        val files = sampleWeek.map { FitFiles.workoutFile(it, start) } + FitFiles.scheduleFile(sampleWeek, start)
+        send(sampleWeek.map { FitFiles.workoutFile(it, start) } + FitFiles.scheduleFile(sampleWeek, start), log)
+    }
+
+    suspend fun sendFormatTests(log: Log) {
+        Format.entries.forEachIndexed { i, f -> log("  FORMAT ${'A' + i}: ${f.about}") }
+        send(FitFiles.formatTests(LocalDateTime.now()), log)
+    }
+
+    private suspend fun send(files: List<FitFile>, log: Log) = session(log) { mtp ->
         val folder = mtp.children(mtp.garminFolder()).firstOrNull { it.isFolder && it.name.equals("NewFiles", true) }
             ?: error("No GARMIN/NewFiles folder on the watch")
         mtp.learnPacketStyle()
@@ -124,15 +133,21 @@ class GarminUsb(private val context: Context, private val inFront: () -> Boolean
         val missing = files.filter { it.name.lowercase() !in names }
         if (missing.isEmpty()) log("✓ All ${files.size} files are in NewFiles")
         else log("? Not listed after sending: ${missing.joinToString { it.name }}")
-        log("Now unplug the watch so it imports them. Then look in Run > Training > Workouts, and in the training calendar.")
-        log("To confirm the import, plug the watch back in and tap Check import.")
+        log("NEXT: unplug the watch and wait a minute. It only imports files after it is unplugged.")
+        log("Then plug it back in and tap Check import.")
     }
 
     /** After the watch has been unplugged and reconnected: did it take the files in, or reject them? */
     suspend fun checkImport(log: Log) = session(log) { mtp ->
         val folders = mtp.children(mtp.garminFolder()).filter { it.isFolder }
-        suspend fun files(name: String) =
+        fun files(name: String) =
             folders.firstOrNull { it.name.equals(name, true) }?.let(mtp::children).orEmpty().filter { !it.isFolder }
+        val waiting = files("NewFiles").filter { it.name.startsWith("GT", true) }
+        if (waiting.isNotEmpty()) {
+            log("✗ ${waiting.size} sent file(s) are still waiting in NewFiles: ${waiting.joinToString { it.name }}")
+            log("Unplug the watch, wait a minute, plug it back in, then tap Check import again.")
+            return@session
+        }
         for (name in listOf("NewFiles", "Workouts", "Schedule", "Quarantine")) {
             val files = files(name)
             log("$name: ${files.size} file(s)")
