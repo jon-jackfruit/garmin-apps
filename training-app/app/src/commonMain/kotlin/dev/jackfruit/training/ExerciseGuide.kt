@@ -75,7 +75,7 @@ val guides: Map<Exercise, Guide> = linkedMapOf(
     ),
     Exercise.PushUp to Guide(
         works = "Chest, shoulders, back of the arms and core",
-        kit = "None",
+        kit = "No equipment",
         setup = "Put your hands on the floor slightly wider than your shoulders. Step back until your body is straight from head to heels.",
         steps = listOf(
             "Bend your elbows to lower your chest close to the floor.",
@@ -130,7 +130,7 @@ val guides: Map<Exercise, Guide> = linkedMapOf(
     ),
     Exercise.SidePlank to Guide(
         works = "Side of the waist and hips",
-        kit = "None",
+        kit = "No equipment",
         setup = "Lie on your side with your elbow under your shoulder and your feet stacked.",
         steps = listOf(
             "Lift your hips until your body is in a straight line.",
@@ -145,7 +145,7 @@ val guides: Map<Exercise, Guide> = linkedMapOf(
     ),
     Exercise.DeadBug to Guide(
         works = "Deep core and hip control",
-        kit = "None",
+        kit = "No equipment",
         setup = "Lie on your back with your arms straight up and your knees bent above your hips.",
         steps = listOf(
             "Press your lower back gently into the floor.",

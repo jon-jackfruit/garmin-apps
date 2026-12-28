@@ -66,9 +66,13 @@ tap "Repeat every week"; shot add-weekly
 tap "Add [0-9]* sessions"
 shot week-with-strength
 tap "Strength for runners"; shot strength-workout
+# CI turns animations off, so turn them on here to see that the figure moves.
+adb shell settings put global animator_duration_scale 1
 tap "Romanian deadlift"; shot how-to
+for i in 1 2 3; do sleep 0.7; shot "how-to-moving-$i"; done
 adb shell input swipe 500 1800 500 500; sleep 2; shot how-to-more
 tap "Back"
+adb shell settings put global animator_duration_scale 0
 tap "Remove session"; shot remove; tap "Remove this and*"; shot week-removed
 tap "Send to watch"; shot send
 adb shell input keyevent BACK; sleep 2
