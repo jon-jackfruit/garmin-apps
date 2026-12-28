@@ -184,12 +184,18 @@ fun WorkoutScreen(state: AppState, item: Scheduled) {
         }
     }
     if (removing) {
+        val later = item.plan.repeatsAfter(workout).size
         AlertDialog(
             { removing = false },
             title = { Text("Remove ${workout.name}?") },
             text = { Text("This takes it out of your plan. If it is already on your watch, it stays there until you next send.") },
-            confirmButton = { TextButton({ removing = false; state.remove(item) }) { Text("Remove") } },
-            dismissButton = { TextButton({ removing = false }) { Text("Cancel") } },
+            confirmButton = {
+                Column(horizontalAlignment = Alignment.End) {
+                    TextButton({ removing = false; state.remove(item) }) { Text("Remove") }
+                    if (later > 0) TextButton({ removing = false; state.remove(item, laterToo = true) }) { Text("Remove this and $later later") }
+                    TextButton({ removing = false }) { Text("Cancel") }
+                }
+            },
         )
     }
 }

@@ -66,7 +66,7 @@ tap "Repeat every week"; shot add-weekly
 tap "Add [0-9]* sessions"
 shot week-with-strength
 tap "Strength for runners"; shot strength-workout
-tap "Remove session"; tap "Remove"; shot week-removed
+tap "Remove session"; shot remove; tap "Remove this and*"; shot week-removed
 tap "Send to watch"; shot send
 adb shell input keyevent BACK; sleep 2
 tap "More"; tap "My plans"; shot plans

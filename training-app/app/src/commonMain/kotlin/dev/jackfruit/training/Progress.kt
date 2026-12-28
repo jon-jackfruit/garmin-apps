@@ -136,7 +136,7 @@ fun axisLabel(start: LocalDate, span: Span): Pair<String, String> = when (span) 
 /** How far in the chart can be stretched before it switches to a shorter or longer span. */
 const val NARROWEST = 34f
 const val WIDEST = 76f
-const val USUAL_WIDTH = 48f
+const val USUAL_WIDTH = 42f
 
 /** What the Progress screen shows. Kept while moving around the app. */
 class ProgressView(today: LocalDate) {

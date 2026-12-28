@@ -103,9 +103,13 @@ class AppState(
         }
     }
 
-    fun remove(item: Scheduled) {
+    fun remove(item: Scheduled, laterToo: Boolean = false) {
         val index = plans.indexOfFirst { it.id == item.plan.id }
-        if (index >= 0) plans[index] = plans[index].without(item.workout)
+        if (index >= 0) {
+            val plan = plans[index]
+            val later = if (laterToo) plan.repeatsAfter(item.workout) else emptyList()
+            plans[index] = plan.without(item.workout, *later.toTypedArray())
+        }
         save()
         back()
     }

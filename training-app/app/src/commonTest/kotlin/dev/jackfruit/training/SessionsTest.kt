@@ -32,6 +32,14 @@ class SessionsTest {
         assertEquals((1 until spec.weeks).toList(), changed.workouts.filter { it.name == runners.name }.map { it.week })
     }
 
+    @Test fun aWeeklySessionCanBeRemovedFromLaterWeeksToo() {
+        val (added, _) = plan.with(draft(plan, LocalDate(2027, 1, 6), runners).copy(weekly = true))
+        val third = added.workouts.filter { it.name == runners.name }[2]
+        val left = added.without(third, *added.repeatsAfter(third).toTypedArray())
+        assertEquals(2, left.workouts.count { it.name == runners.name })
+        assertEquals(plan.workouts, left.workouts.filter { it.name != runners.name })
+    }
+
     @Test fun movingKeepsTheIdAndChangingDoesNot() {
         val item = Scheduled(plan, plan.workouts[3])
         val (_, moved) = plan.with(draft(item).copy(date = LocalDate(2027, 1, 8)))

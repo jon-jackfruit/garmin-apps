@@ -164,7 +164,7 @@ private fun Chart(buckets: List<Bucket>, index: Int, view: ProgressView, today: 
     val metric = view.metric
     val ticks = ticks(buckets.maxOf { it.total }, whole = metric == Metric.Sessions)
     val top = ticks.last()
-    val grid = MaterialTheme.colorScheme.outlineVariant
+    val grid = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
     val labels = MaterialTheme.typography.labelSmall
     Column(Modifier.padding(start = 8.dp, end = 16.dp)) {
         Text(metric.unit, Modifier.padding(start = 8.dp), style = labels, color = MaterialTheme.colorScheme.onSurfaceVariant)

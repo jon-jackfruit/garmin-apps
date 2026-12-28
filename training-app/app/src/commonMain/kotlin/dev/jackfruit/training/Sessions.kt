@@ -106,7 +106,13 @@ fun Plan.with(d: Draft): Pair<Plan, Workout> {
     return copy(workouts = all, nextId = next) to saved.first()
 }
 
-fun Plan.without(w: Workout) = copy(workouts = workouts.filter { it.id != w.id }, nextId = unusedId())
+fun Plan.without(vararg gone: Workout): Plan {
+    val ids = gone.map { it.id }.toSet()
+    return copy(workouts = workouts.filter { it.id !in ids }, nextId = unusedId())
+}
+
+/** The same session on the same weekday in later weeks. */
+fun Plan.repeatsAfter(w: Workout) = workouts.filter { it.week > w.week && it.day == w.day && it.name == w.name && it.sport == w.sport }
 
 private fun Plan.unusedId() = maxOf(nextId, (workouts.maxOfOrNull { it.id } ?: -1) + 1)
 
