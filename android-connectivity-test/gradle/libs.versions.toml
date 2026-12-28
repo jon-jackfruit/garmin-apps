@@ -1,0 +1,23 @@
+[versions]
+agp = "8.11.1"
+kotlin = "2.2.20"
+compose = "1.9.0"
+activity = "1.11.0"
+coroutines = "1.10.2"
+healthConnect = "1.1.0"
+fit = "21.223.0"
+
+[libraries]
+activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activity" }
+coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
+coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
+health-connect = { module = "androidx.health.connect:connect-client", version.ref = "healthConnect" }
+fit = { module = "com.garmin:fit", version.ref = "fit" }
+junit = { module = "junit:junit", version = "4.13.2" }
+json = { module = "org.json:json", version = "20240303" }
+
+[plugins]
+android = { id = "com.android.application", version.ref = "agp" }
+kotlin = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
+compose-compiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+compose = { id = "org.jetbrains.compose", version.ref = "compose" }

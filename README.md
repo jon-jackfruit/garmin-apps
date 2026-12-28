@@ -2,6 +2,8 @@
 
 Garmin Connect IQ apps, developed on Linux with a Nix flake dev shell.
 
+The Android phone app that tests ways of connecting to the watch is in [`android-connectivity-test`](android-connectivity-test/README.md). GitHub Actions builds it.
+
 ## Nix setup
 
 The dev shell is defined in `flake.nix` and loaded automatically by direnv (`.envrc` → `use flake`).
