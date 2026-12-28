@@ -6,10 +6,11 @@ Makes running, cycling and strength plans, sends them to a Garmin watch over USB
 
 1. **Choose a plan** and set where you are now, your target, the number of weeks and your training days.
 2. **Change sessions:** the + beside a day adds one, from a ready-made list (including strength for runners) or from scratch, once or every week. Open a session to edit, move or remove it.
-3. **Send to watch** copies the next 7 or 14 days. Unplug the watch and the workouts appear in its training calendar.
-4. **Update from watch** adds new activities to the history.
-5. **Exercises** (under More) shows how to do each one, with a moving figure. In a strength session, tap an exercise to see it.
-6. **Progress** charts what you have done and what is still planned, by day, week or month. Pinch to zoom.
+3. **Build a strength session:** when adding a session, choose Strength > Build a session, then a goal and length. It uses what you enter under More > Equipment and strength.
+4. **Send to watch** copies the next 7 or 14 days. Unplug the watch and the workouts appear in its training calendar.
+5. **Update from watch** adds new activities to the history.
+6. **Exercises** (under More) shows how to do each one, with a moving figure. In a strength session, tap an exercise to see it.
+7. **Progress** charts what you have done and what is still planned, by day, week or month. Pinch to zoom.
 
 The phone needs a USB hub between it and the watch, and the watch's USB Mode set to MTP. Tested with a Forerunner 165 Music.
 
@@ -20,6 +21,8 @@ Each plan aims for a longer distance, a faster time or more hours a week. The lo
 ## Exercises
 
 `ExerciseGuide.kt` has the descriptions and `Figures.kt` the figures. A figure is two poses: where the hips, hands and feet are at the start and finish. The rest is worked out, so there are no image files. The tests check that nobody's arms stretch or feet slip.
+
+`StrengthBuilder.kt` picks exercises with fixed rules. To add one, give it a line in `Exercise`, `facts`, `guides`, `figure` and `codes` (in `FitFiles.kt`). Suggested weights leave about two reps in hand, worked out from recent best sets, or from body weight if there are none.
 
 ## Get the APK
 

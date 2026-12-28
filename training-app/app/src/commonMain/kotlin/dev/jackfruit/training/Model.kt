@@ -62,17 +62,27 @@ enum class Exercise(val label: String, val sides: Int = 1) {
     DeadBug("Dead bug, each side", 2),
     StrapRow("Strap row"),
     StrapLegCurl("Strap hamstring curl"),
+    Squat("Squat"),
+    StrapSplitSquat("Strap split squat, each leg", 2),
+    PikePushUp("Pike push-up"),
+    StrapPushUp("Strap push-up"),
+    PullUp("Pull-up"),
+    BirdDog("Bird dog, each side", 2),
+    StrapKneeTuck("Strap knee tuck"),
 }
 
 @Serializable
 sealed interface Item
 
+/** [kilos] is the weight of each dumbbell. [cue] is a short tip for doing this step. */
 @Serializable
 data class Step(
     val phase: Phase,
     val length: Length,
     val target: Target? = null,
     val exercise: Exercise? = null,
+    val kilos: Double? = null,
+    val cue: String? = null,
 ) : Item
 
 @Serializable

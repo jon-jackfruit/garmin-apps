@@ -50,7 +50,7 @@ fun ExercisesScreen(state: AppState) {
                 ListItem(
                     headlineContent = { Text(exercise.label) },
                     supportingContent = { Text("${guide.works}\n${guide.kit}") },
-                    leadingContent = { exercise.figure?.let { FigureView(it, { 1f }, Modifier.size(72.dp)) } },
+                    leadingContent = { FigureView(exercise.figure, { 1f }, Modifier.size(72.dp)) },
                     trailingContent = { AppIcon(Res.drawable.chevron_right) },
                     modifier = Modifier.clickable { state.open(Screen.HowTo(exercise)) },
                 )
@@ -63,7 +63,7 @@ fun ExercisesScreen(state: AppState) {
 @Composable
 fun HowToScreen(state: AppState, exercise: Exercise) {
     val guide = guides[exercise] ?: return
-    val figure = exercise.figure ?: return
+    val figure = exercise.figure
     SubScreen(state, exercise.label) { modifier ->
         Column(
             modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp),

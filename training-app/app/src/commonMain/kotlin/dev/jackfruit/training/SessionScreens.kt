@@ -61,6 +61,15 @@ fun AddSessionScreen(state: AppState, date: LocalDate) {
     SubScreen(state, "Add to ${date.dayName()} ${date.short()}") { modifier ->
         LazyColumn(modifier) {
             item { Segments(Sport.entries, sport, { it.label }, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { sport = it } }
+            if (sport == Sport.Strength) item {
+                ListItem(
+                    headlineContent = { Text("Build a session") },
+                    supportingContent = { Text("Made for your goal, equipment and strength") },
+                    leadingContent = { AppIcon(Res.drawable.add) },
+                    trailingContent = { AppIcon(Res.drawable.chevron_right) },
+                    modifier = Modifier.clickable { state.open(Screen.BuildSession(date)) },
+                )
+            }
             items(templates.filter { it.sport == sport } + blank(sport)) { t ->
                 ListItem(
                     headlineContent = { Text(t.name) },
@@ -323,7 +332,10 @@ private fun StepSheet(
             }
             if (!strength) TargetPicker(step.target, sport) { change(step.copy(target = it)) }
             if (strength && step.phase == Phase.Work) {
-                Section("Exercise") { Chips(Exercise.entries, step.exercise, { it.label }) { change(step.copy(exercise = it)) } }
+                Section("Exercise") { Chips(Exercise.entries, step.exercise, { it.label }) { change(step.copy(exercise = it, kilos = null, cue = null)) } }
+                Stepper("weight", step.kilos?.let { weightText(it, step.exercise) } ?: "No weight", ((step.kilos ?: 0.0) * 2).roundToInt(), (0..120).toList()) {
+                    change(step.copy(kilos = (it / 2.0).takeIf { kilos -> kilos > 0 }))
+                }
             }
             Button(close, Modifier.fillMaxWidth()) { Text("Done") }
         }

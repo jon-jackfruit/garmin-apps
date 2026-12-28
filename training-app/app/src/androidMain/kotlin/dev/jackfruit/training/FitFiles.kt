@@ -117,6 +117,10 @@ object FitFiles {
             exerciseCategory = category
             exerciseName = name
         }
+        s.kilos?.let {
+            exerciseWeight = it.toFloat()
+            weightDisplayUnit = FitBaseUnit.KILOGRAM
+        }
     }
 
     private fun codes(exercise: Exercise): Pair<Int, Int> = when (exercise) {
@@ -140,6 +144,13 @@ object FitFiles {
         Exercise.DeadBug -> ExerciseCategory.HIP_STABILITY to HipStabilityExerciseName.DEAD_BUG
         Exercise.StrapRow -> ExerciseCategory.ROW to RowExerciseName.SUSPENDED_INVERTED_ROW
         Exercise.StrapLegCurl -> ExerciseCategory.LEG_CURL to LegCurlExerciseName.LEG_CURL
+        Exercise.Squat -> ExerciseCategory.SQUAT to SquatExerciseName.SQUAT
+        Exercise.StrapSplitSquat -> ExerciseCategory.LUNGE to LungeExerciseName.BACK_FOOT_ELEVATED_DUMBBELL_SPLIT_SQUAT
+        Exercise.PikePushUp -> ExerciseCategory.PUSH_UP to PushUpExerciseName.PIKE_PUSH_UP
+        Exercise.StrapPushUp -> ExerciseCategory.PUSH_UP to PushUpExerciseName.SUSPENDED_PUSH_UP
+        Exercise.PullUp -> ExerciseCategory.PULL_UP to PullUpExerciseName.PULL_UP
+        Exercise.BirdDog -> ExerciseCategory.HIP_STABILITY to HipStabilityExerciseName.QUADRUPED_WITH_LEG_LIFT
+        Exercise.StrapKneeTuck -> ExerciseCategory.CORE to CoreExerciseName.TRX_SUSPENDED_JACKKNIFE
     }
 
     private fun encode(messages: List<Mesg>): ByteArray {

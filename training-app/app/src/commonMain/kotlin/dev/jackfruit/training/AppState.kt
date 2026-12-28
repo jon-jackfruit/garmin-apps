@@ -24,6 +24,8 @@ sealed interface Screen {
     data class AddSession(val date: LocalDate) : Screen
     data object EditSession : Screen
     data object Exercises : Screen
+    data object EditProfile : Screen
+    data class BuildSession(val date: LocalDate) : Screen
     data class HowTo(val exercise: Exercise) : Screen
 }
 
@@ -51,6 +53,17 @@ class AppState(
     private val saved = storage.load()
     val plans = mutableStateListOf<Plan>().apply { addAll(saved.plans) }
     val activities = mutableStateListOf<Activity>().apply { addAll(saved.activities) }
+
+    var profile by mutableStateOf(saved.profile)
+        private set
+
+    fun update(new: Profile) {
+        profile = new
+        save()
+    }
+
+    /** The strength session being put together. Kept here so that it survives turning the phone and visits to other screens. */
+    var recipe by mutableStateOf<Recipe?>(null)
 
     val today get() = now().first
     var tab by mutableStateOf(Tab.Calendar)
@@ -181,5 +194,5 @@ class AppState(
         }
     }
 
-    private fun save() = storage.save(Saved(plans.toList(), activities.toList()))
+    private fun save() = storage.save(Saved(plans.toList(), activities.toList(), profile))
 }

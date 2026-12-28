@@ -74,6 +74,19 @@ adb shell input swipe 500 1800 500 500; sleep 2; shot how-to-more
 tap "Back"
 adb shell settings put global animator_duration_scale 0
 tap "Remove session"; shot remove; tap "Remove this and*"; shot week-removed
+
+# Build a strength session: add equipment, look at both goals, then put it in the plan.
+tap "Add a session*"; tap "Strength"; tap "Build a session"; shot build-empty
+tap "Equipment and strength"; tap "Suspension straps"; tap "Bench or sturdy chair"
+for kilos in 10 16; do tap "Dumbbell weight"; adb shell input text $kilos; tap "Add pair"; done
+shot profile
+adb shell input swipe 500 1300 500 300; sleep 2; shot profile-more
+tap "Back"; shot build-strength
+tap "Swap"; shot build-swapped
+tap "Conditioning"; tap "45 min"; shot build-conditioning
+tap "Strength"; tap "Use this"; shot build-edit
+tap "Add to plan"; tap "Full-body strength"; shot built
+tap "Back"
 tap "Send to watch"; shot send
 adb shell input keyevent BACK; sleep 2
 tap "More"; tap "Exercises"; shot exercises
@@ -92,6 +105,7 @@ python3 - <<'PY'
 import json
 d = json.load(open("smoke/data.json"))
 assert len(d["plans"]) == 2, d["plans"]
+assert [x["kilos"] for x in d["profile"]["dumbbells"]] == [10, 16], d["profile"]
 d["activities"] = [
     dict(id="a#0", file="a", start="2026-12-27T10:05:00", sport="RUNNING", metres=9160.0, seconds=4221.0, averageHeartRate=139, maxHeartRate=158, ascent=74, calories=640),
     dict(id="b#0", file="b", start="2026-12-14T15:52:00", sport="CYCLING", metres=6950.0, seconds=2242.0, averageHeartRate=98),

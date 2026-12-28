@@ -66,4 +66,14 @@ class FitFilesTest {
         val saved = Saved(standardPlans.mapIndexed { i, s -> plan(s, i.toLong()) })
         assertEquals(saved, Json.decodeFromString<Saved>(Json.encodeToString(Saved.serializer(), saved)))
     }
+
+    @Test fun weightsReachTheFile() {
+        val plan = plan(standardPlans.first())
+        val step = Step(Phase.Work, Length.Reps(8), exercise = Exercise.GobletSquat, kilos = 12.5, cue = "Slowly")
+        val (changed, workout) = plan.with(draft(plan, monday, Template("Weights", "", Sport.Strength, listOf(step))))
+        val sent = decode(FitFiles.files(listOf(Scheduled(changed, workout))).first()).workoutStepMesgs.single()
+        assertEquals(12.5f, sent.exerciseWeight, 0.01f)
+        val saved = Saved(listOf(changed), profile = Profile(setOf(Kit.Straps), listOf(Dumbbell(12.5, true)), 75.0, lifts = mapOf(Lift.Row to Best(12.5, 8))))
+        assertEquals(saved, Json.decodeFromString<Saved>(Json.encodeToString(Saved.serializer(), saved)))
+    }
 }

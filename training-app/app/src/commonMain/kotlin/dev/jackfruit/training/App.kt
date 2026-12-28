@@ -46,6 +46,8 @@ fun App(state: AppState, colors: ColorScheme, copyReport: () -> Unit) {
             Screen.Plans -> PlansScreen(state)
             is Screen.AddSession -> AddSessionScreen(state, screen.date)
             Screen.EditSession -> EditSessionScreen(state)
+            Screen.EditProfile -> ProfileScreen(state)
+            is Screen.BuildSession -> BuildSessionScreen(state, screen.date)
             Screen.Exercises -> ExercisesScreen(state)
             is Screen.HowTo -> HowToScreen(state, screen.exercise)
         }

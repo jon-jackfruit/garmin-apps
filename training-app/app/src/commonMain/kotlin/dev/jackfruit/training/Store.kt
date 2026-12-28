@@ -39,7 +39,7 @@ data class Activity(
 )
 
 @Serializable
-data class Saved(val plans: List<Plan> = emptyList(), val activities: List<Activity> = emptyList())
+data class Saved(val plans: List<Plan> = emptyList(), val activities: List<Activity> = emptyList(), val profile: Profile = Profile())
 
 interface Storage {
     fun load(): Saved

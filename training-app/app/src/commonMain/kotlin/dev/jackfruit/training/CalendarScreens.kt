@@ -72,6 +72,7 @@ fun CalendarScreen(state: AppState, navigation: @Composable () -> Unit, copyRepo
                     IconButton({ menu = true }) { AppIcon(Res.drawable.more_vert, "More") }
                     DropdownMenu(menu, { menu = false }) {
                         if (!empty) DropdownMenuItem({ Text("My plans") }, { menu = false; state.open(Screen.Plans) })
+                        DropdownMenuItem({ Text("Equipment and strength") }, { menu = false; state.open(Screen.EditProfile) })
                         DropdownMenuItem({ Text("Exercises") }, { menu = false; state.open(Screen.Exercises) })
                         DropdownMenuItem({ Text("Copy report") }, { menu = false; copyReport() })
                     }
@@ -203,17 +204,15 @@ fun WorkoutScreen(state: AppState, item: Scheduled) {
     }
 }
 
-/** A step that opens its description, when it has one. */
+/** A step that opens its description when it is an exercise. */
 @Composable
 private fun HowToRow(state: AppState, step: Step, sport: Sport) {
-    val exercise = step.exercise?.takeIf { it in guides }
-    val figure = exercise?.figure
-    if (exercise == null || figure == null) return StepRow(step, sport)
+    val exercise = step.exercise ?: return StepRow(step, sport)
     Row(
         Modifier.clickable(onClickLabel = "How to do it") { state.open(Screen.HowTo(exercise)) }.padding(start = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        FigureView(figure, { 1f }, Modifier.size(56.dp))
+        FigureView(exercise.figure, { 1f }, Modifier.size(56.dp))
         StepRow(step, sport, Modifier.weight(1f))
     }
 }
@@ -224,6 +223,9 @@ fun StepRow(step: Step, sport: Sport, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth().padding(16.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
             Text(name, style = MaterialTheme.typography.titleMedium)
+            listOfNotNull(step.kilos?.let { weightText(it, step.exercise) }, step.cue).takeIf { it.isNotEmpty() }?.let {
+                Text(it.joinToString("\n"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             step.target?.let {
                 Text(describe(it, sport), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

@@ -5,10 +5,10 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class FiguresTest {
-    private val figures = Exercise.entries.mapNotNull { e -> e.figure?.let { e to it } }
+    private val figures = Exercise.entries.map { it to it.figure }
     private val moments = (0..20).map { it / 20f }
 
-    @Test fun everyDescriptionHasAFigureAndTheOtherWayRound() = assertEquals(guides.keys, figures.map { it.first }.toSet())
+    @Test fun everyExerciseHasADescription() = assertEquals(Exercise.entries.toSet(), guides.keys)
 
     @Test fun handsAndFeetStayWithinReach() = figures.forEach { (e, f) ->
         moments.forEach { t ->

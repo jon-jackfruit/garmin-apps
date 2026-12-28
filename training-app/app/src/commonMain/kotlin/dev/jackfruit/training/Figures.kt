@@ -58,10 +58,15 @@ data class Pose(
 
 enum class Weight { None, Upright, Level, EndOn }
 
+/** What the straps hold. */
+enum class Hold { Hands, Feet, FarFoot }
+
 sealed interface Prop {
     data class Bench(val left: Float, val right: Float, val height: Float) : Prop
-    /** Suspension straps hanging from [anchor], held in the hands or around the feet. */
-    data class Straps(val anchor: Point, val onFeet: Boolean) : Prop
+    /** Suspension straps hanging from [anchor]. */
+    data class Straps(val anchor: Point, val hold: Hold) : Prop
+    /** A pull-up bar seen from its end. */
+    data class Bar(val at: Point) : Prop
 }
 
 /**
@@ -92,7 +97,10 @@ class Figure(
             if (!swing || from == to) return mix(from, to, t)
             val p = from - fromRoot
             val q = to - toRoot
-            val angle = mix(atan2(p.y, p.x), atan2(q.y, q.x), t)
+            val begin = atan2(p.y, p.x)
+            val turn = atan2(q.y, q.x) - begin
+            // The short way round.
+            val angle = begin + t * if (turn > PI) turn - 2 * PI.toFloat() else if (turn < -PI) turn + 2 * PI.toFloat() else turn
             return root + Point(cos(angle), sin(angle)) * mix(p.length, q.length, t)
         }
         return Pose(
@@ -179,9 +187,13 @@ fun Figure.marks(t: Float, box: Box = this.box): List<Mark> {
             Mark.Line(listOf(at(prop.left + 6, prop.height - 3), at(prop.left + 6, 0)), 3f, Tone.Kit),
             Mark.Line(listOf(at(prop.right - 6, prop.height - 3), at(prop.right - 6, 0)), 3f, Tone.Kit),
         )
-        is Prop.Straps -> (if (prop.onFeet) listOf(p.farFoot, p.nearFoot) else listOf(p.farHand, p.nearHand)).distinct()
-            .map { Mark.Line(listOf(prop.anchor, it), 2.5f, Tone.Kit) } +
+        is Prop.Straps -> when (prop.hold) {
+            Hold.Hands -> listOf(p.farHand, p.nearHand)
+            Hold.Feet -> listOf(p.farFoot, p.nearFoot)
+            Hold.FarFoot -> listOf(p.farFoot)
+        }.distinct().map { Mark.Line(listOf(prop.anchor, it), 2.5f, Tone.Kit) } +
             Mark.Line(listOf(prop.anchor - at(9, 0), prop.anchor + at(9, 0)), 5f, Tone.Kit)
+        is Prop.Bar -> listOf(Mark.Line(listOf(prop.at, prop.at + at(0, 22)), 3f, Tone.Kit), Mark.Disc(prop.at, 5f, Tone.Kit))
     }
     return listOf(Mark.Line(listOf(at(box.left + 3, -2), at(box.right - 3, -2)), 2f, Tone.Floor)) + behind + body(this, p)
 }
@@ -200,6 +212,7 @@ val Figure.box: Box
             null -> emptyList()
             is Prop.Bench -> listOf(at(prop.left, 0), at(prop.right, prop.height))
             is Prop.Straps -> listOf(prop.anchor)
+            is Prop.Bar -> listOf(prop.at + at(0, 22))
         }
         return Box(points.minOf { it.x } - 10, -6f, points.maxOf { it.x } + 10, points.maxOf { it.y } + 6)
     }
@@ -242,12 +255,12 @@ private val dumbbellRow = pose(at(-20, 84), 72).copy(farHand = at(42, 45), nearF
 }
 private val strapRow = Figure(
     straight(at(40, 5), 40, at(-19.8, 128), 45, -1), straight(at(40, 5), 62, at(-14, 119), 45, -1),
-    prop = Prop.Straps(at(62, 185), onFeet = false), stiff = true,
+    prop = Prop.Straps(at(62, 185), Hold.Hands), stiff = true,
 )
 private val strapLegCurl = Figure(
     still(pose(at(-10.7, 15.6), -99.5, -84), at(-5, 3), at(76, 30)).copy(nearToes = 10f, farToes = 10f),
     still(pose(at(-17, 33), -120, -84), at(-5, 3), at(25, 34)).copy(nearToes = 10f, farToes = 10f),
-    prop = Prop.Straps(at(50, 180), onFeet = true),
+    prop = Prop.Straps(at(50, 180), Hold.Feet),
 )
 private val sidePlank = straight(at(-76, 6), 11, at(86, 3), 80).let { up ->
     val top = up.copy(nearHand = up.shoulder + at(0, 57.8))
@@ -258,8 +271,85 @@ private val deadBug = still(pose(at(7, 7), -90, -83), at(-45, 64), at(51, 51)).c
     Figure(it, it.copy(farHand = at(-100, 20), nearFoot = at(93, 14)), swing = true)
 }
 
-val Exercise.figure: Figure?
+private val squat = Figure(standing, still(pose(at(-29, 48), 30, 15), at(52, 104), at(0, 4)), swing = true)
+private val lunge = Figure(
+    standing,
+    Pose(at(-4, 50), 5f, at(1, 44.5), at(1, 44.5), at(34, 4), at(-40, 11), nearToes = 90f, farToes = 140f),
+    Weight.Level,
+)
+private val stepUp = Figure(
+    Pose(at(0, 88), 6f, at(6, 82.5), at(6, 82.5), at(36, 44), at(-4, 4), nearToes = 90f),
+    Pose(at(34, 131.5), 0f, at(38, 126), at(38, 126), at(36, 44), at(32, 44), nearToes = 90f),
+    Weight.Level, Prop.Bench(22f, 72f, 40f),
+)
+private val strapSplitSquat = Figure(
+    Pose(at(0, 84), 5f, at(20, 118), at(20, 118), at(12, 4), at(-50, 47), nearToes = 90f, farToes = 260f),
+    Pose(at(-8, 49), 14f, at(24, 84), at(24, 84), at(12, 4), at(-50, 47), nearToes = 90f, farToes = 260f),
+    prop = Prop.Straps(at(-50, 175), Hold.FarFoot),
+)
+private val bridge = still(pose(at(7, 7), -90, -84), at(11.4, 4), at(38, 4))
+private val bridgeUp = still(pose(at(0.9, 31.4), -118, -84), at(11.4, 4), at(38, 4))
+private val hipRaise = Figure(bridge, bridgeUp)
+private val singleLegHipRaise = Figure(
+    bridge.copy(farFoot = at(84, 48), farToes = 25f), bridgeUp.copy(farFoot = at(78, 72.5), farToes = 25f),
+)
+private val shoulderPress = Figure(
+    still(standing, at(15, 146), at(0, 4)), still(standing, at(3, 201), at(0, 4)), Weight.EndOn,
+)
+private val benchPress = pose(at(7, 47), -90, -88).let {
+    Figure(still(it, at(-44, 104.5), at(34, 4)), still(it, at(-36, 62), at(34, 4)), Weight.EndOn, Prop.Bench(-68f, 14f, 42f))
+}
+private val pikePushUp = Figure(
+    still(pose(at(-12, 88), 130), at(50, 3), at(-42, 11)).copy(nearToes = 145f, farToes = 145f),
+    still(pose(at(-6, 77), 142), at(50, 3), at(-42, 11)).copy(nearToes = 145f, farToes = 145f),
+)
+private val strapPushUp = Figure(
+    straight(at(-76, 12), 31, at(44, 27), 155), straight(at(-76, 12), 18, at(50, 29), 155),
+    prop = Prop.Straps(at(48, 180), Hold.Hands), stiff = true,
+)
+private val pullUp = Figure(
+    still(pose(at(0, 95), 0), at(3, 204.5), at(-28, 24)).copy(nearToes = 200f, farToes = 200f),
+    still(pose(at(-6, 148), -6, 0), at(3, 204.5), at(-38, 78)).copy(nearToes = 200f, farToes = 200f),
+    prop = Prop.Bar(at(3, 204.5)),
+)
+private val bicepsCurl = Figure(standing, still(standing, at(24, 127), at(0, 4)), Weight.EndOn)
+private val onToes = still(pose(at(3, 101.5), 0), at(8, 96), at(3, 14)).copy(nearToes = 140f, farToes = 140f)
+private val calfRaise = Figure(standing, onToes)
+private val singleLegCalfRaise = Figure(
+    standing.copy(farFoot = at(-26, 42), farToes = 190f), onToes.copy(farFoot = at(-23, 52), farToes = 190f),
+)
+private val plank = straight(at(-76, 12), 9, at(90, 4), 155).let {
+    Figure(it.copy(hip = at(14, 14.6), lean = 68f, head = 75f), it, stiff = true, hold = true)
+}
+private val birdDog = still(pose(at(-20, 48), 78), at(33, 3), at(-64, 5)).copy(nearToes = 265f, farToes = 265f).let {
+    Figure(it, it.copy(farHand = at(87, 70), nearFoot = at(-106, 60), nearToes = 190f), swing = true)
+}
+private val strapKneeTuck = Figure(
+    straight(at(-76, 32), 11, at(61, 3), 175),
+    still(pose(at(11.3, 72.2), 107, 100), at(61, 3), at(-10, 34)).copy(nearToes = 175f, farToes = 175f),
+    prop = Prop.Straps(at(-43, 180), Hold.Feet),
+)
+
+/** Every exercise has one. */
+val Exercise.figure: Figure
     get() = when (this) {
+        Exercise.Squat -> squat
+        Exercise.Lunge -> lunge
+        Exercise.StepUp -> stepUp
+        Exercise.StrapSplitSquat -> strapSplitSquat
+        Exercise.HipRaise -> hipRaise
+        Exercise.SingleLegHipRaise -> singleLegHipRaise
+        Exercise.ShoulderPress -> shoulderPress
+        Exercise.BenchPress -> benchPress
+        Exercise.PikePushUp -> pikePushUp
+        Exercise.StrapPushUp -> strapPushUp
+        Exercise.PullUp -> pullUp
+        Exercise.BicepsCurl -> bicepsCurl
+        Exercise.CalfRaise -> calfRaise
+        Exercise.SingleLegCalfRaise -> singleLegCalfRaise
+        Exercise.Plank -> plank
+        Exercise.BirdDog -> birdDog
+        Exercise.StrapKneeTuck -> strapKneeTuck
         Exercise.GobletSquat -> gobletSquat
         Exercise.RomanianDeadlift -> romanianDeadlift
         Exercise.SplitSquat -> splitSquat
@@ -270,5 +360,4 @@ val Exercise.figure: Figure?
         Exercise.StrapLegCurl -> strapLegCurl
         Exercise.SidePlank -> sidePlank
         Exercise.DeadBug -> deadBug
-        else -> null
     }

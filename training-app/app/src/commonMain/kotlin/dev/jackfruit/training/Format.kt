@@ -59,6 +59,11 @@ fun describe(length: Length) = when (length) {
     is Length.Reps -> "${length.value} reps"
 }
 
+fun formatKilos(kilos: Double) = "${if (kilos % 1 == 0.0) kilos.toInt() else (kilos * 10).roundToInt() / 10.0} kg"
+
+/** Such as "16 kg" for one dumbbell or "2 x 10 kg" for two. */
+fun weightText(kilos: Double, exercise: Exercise?) = (if (exercise?.facts?.pair == true) "2 x " else "") + formatKilos(kilos)
+
 fun stepName(step: Step, sport: Sport) = step.exercise?.label ?: phaseName(step.phase, sport)
 
 fun phaseName(phase: Phase, sport: Sport) = when (phase) {
