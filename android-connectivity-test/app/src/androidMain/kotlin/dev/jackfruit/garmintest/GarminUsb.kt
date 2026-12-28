@@ -125,7 +125,7 @@ class GarminUsb(private val context: Context) {
         fun children(folder: Item) = children(folder.storage, folder.handle)
 
         private fun children(storage: Int, parent: Int): List<Item> =
-            (device.getObjectHandles(storage, 0, parent) ?: IntArray(0)).mapNotNull { handle ->
+            (device.getObjectHandles(storage, 0, parent) ?: IntArray(0)).toList().mapNotNull { handle ->
                 device.getObjectInfo(handle)?.let {
                     Item(handle, storage, it.name.orEmpty(), it.format == MtpConstants.FORMAT_ASSOCIATION, it.compressedSize, it.dateModified)
                 }

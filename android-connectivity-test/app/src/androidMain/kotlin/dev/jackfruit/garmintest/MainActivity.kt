@@ -1,10 +1,13 @@
 package dev.jackfruit.garmintest
 
 import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -17,6 +20,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.MainScope
 import java.io.File
 import java.time.LocalDate
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
 
 class MainActivity : ComponentActivity() {
     private var healthResult: CompletableDeferred<Set<String>>? = null
@@ -69,7 +74,7 @@ class MainActivity : ComponentActivity() {
                 listOf(TestAction("Share week", ::shareWeek)),
             ),
         )
-        setContent { App(options.map { it.onMainLog() }, ::shareText) }
+        setContent { App(options.map { it.onMainLog() }, feedback(garminKey, intervalsKey)) }
     }
 
     /** Tests log from background threads. This moves each line to the UI thread. */
@@ -101,6 +106,37 @@ class MainActivity : ComponentActivity() {
         log("Opened the share sheet with ${uris.size} files")
     }
 
+    private fun feedback(vararg keys: KeyField): Feedback {
+        val file = File(filesDir, "log.txt")
+        val clock = DateTimeFormatter.ofPattern("HH:mm:ss")
+        return Feedback(
+            loadLog = { if (file.exists()) file.readText().split(LOG_SEPARATOR).filter { it.isNotEmpty() } else emptyList() },
+            saveLog = { file.writeText(it.joinToString(LOG_SEPARATOR)) },
+            timestamp = { LocalTime.now().format(clock) },
+            report = { lines, notes ->
+                val version = packageManager.getPackageInfo(packageName, 0).versionName
+                val connect = runCatching { packageManager.getPackageInfo("com.garmin.android.apps.connectmobile", 0).versionName }
+                    .getOrNull() ?: "not installed"
+                val text = """
+                    |Garmin Test report ${LocalDate.now()}
+                    |App $version | ${Build.MANUFACTURER} ${Build.MODEL} | Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})
+                    |Garmin Connect app: $connect
+                    |Notes: ${notes.ifBlank { "none" }}
+                    |
+                """.trimMargin() + "\n" + lines.joinToString("\n")
+                // Keys are never logged on purpose. This catches one echoed back in a server error.
+                keys.map { it.load() }.filter { it.isNotBlank() }.fold(text) { t, key -> t.replace(key, "[key removed]") }
+            },
+            copy = { text ->
+                getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Garmin Test report", text))
+                Toast.makeText(this, "Report copied", Toast.LENGTH_SHORT).show()
+            },
+            share = ::shareText,
+        )
+    }
+
     private fun shareText(text: String) =
-        startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Share log"))
+        startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Share report"))
 }
+
+private const val LOG_SEPARATOR = "\u001E"

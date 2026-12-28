@@ -27,12 +27,24 @@ class TestOption(
     val key: KeyField? = null,
 )
 
+/** What the phone provides for the log: storage that survives a restart, details for the report, and ways to send it. */
+class Feedback(
+    val loadLog: () -> List<String>,
+    val saveLog: (List<String>) -> Unit,
+    val timestamp: () -> String,
+    val report: (lines: List<String>, notes: String) -> String,
+    val copy: (String) -> Unit,
+    val share: (String) -> Unit,
+)
+
 @Composable
-fun App(options: List<TestOption>, shareLog: (String) -> Unit) {
+fun App(options: List<TestOption>, feedback: Feedback) {
     MaterialTheme(if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
         Surface(Modifier.fillMaxSize()) {
             val scope = rememberCoroutineScope()
-            val lines = remember { mutableStateListOf<String>() }
+            val lines = remember { mutableStateListOf<String>().apply { addAll(feedback.loadLog()) } }
+            var notes by remember { mutableStateOf("") }
+            val add: Log = { lines.add("${feedback.timestamp()} $it"); feedback.saveLog(lines.toList()) }
             var running by remember { mutableStateOf<String?>(null) }
 
             Column(Modifier.safeDrawingPadding().fillMaxSize()) {
@@ -44,23 +56,37 @@ fun App(options: List<TestOption>, shareLog: (String) -> Unit) {
                     options.forEach { option ->
                         OptionCard(option, enabled = running == null) { action ->
                             running = action.label
-                            lines.add("▶ ${option.title}: ${action.label}")
+                            add("▶ ${option.title}: ${action.label}")
                             scope.launch {
                                 try {
-                                    action.run { lines.add(it) }
+                                    action.run(add)
                                 } catch (e: CancellationException) {
                                     throw e
                                 } catch (e: Throwable) {
-                                    lines.add("✗ ${e.message ?: e::class.simpleName}")
+                                    add("✗ ${e.message ?: "Failed"}")
+                                    add(e.stackTraceToString().lines().take(12).joinToString("\n"))
                                 } finally {
                                     running = null
                                 }
                             }
                         }
                     }
+                    OutlinedTextField(
+                        notes,
+                        { notes = it },
+                        Modifier.fillMaxWidth(),
+                        label = { Text("Notes: what did you see on the watch?") },
+                        minLines = 2,
+                    )
                 }
                 HorizontalDivider()
-                LogPanel(lines, running, clear = { lines.clear() }) { shareLog(lines.joinToString("\n")) }
+                LogPanel(
+                    lines, running,
+                    canReport = lines.isNotEmpty() || notes.isNotBlank(),
+                    clear = { lines.clear(); feedback.saveLog(emptyList()) },
+                    copy = { feedback.copy(feedback.report(lines.toList(), notes)) },
+                    share = { feedback.share(feedback.report(lines.toList(), notes)) },
+                )
             }
         }
     }
@@ -94,7 +120,10 @@ private fun OptionCard(option: TestOption, enabled: Boolean, onRun: (TestAction)
 }
 
 @Composable
-private fun LogPanel(lines: List<String>, running: String?, clear: () -> Unit, share: () -> Unit) {
+private fun LogPanel(
+    lines: List<String>, running: String?, canReport: Boolean,
+    clear: () -> Unit, copy: () -> Unit, share: () -> Unit,
+) {
     Column(Modifier.fillMaxWidth().height(260.dp).padding(horizontal = 16.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(
@@ -103,7 +132,8 @@ private fun LogPanel(lines: List<String>, running: String?, clear: () -> Unit, s
                 style = MaterialTheme.typography.titleSmall,
             )
             TextButton(clear, enabled = lines.isNotEmpty() && running == null) { Text("Clear") }
-            TextButton(share, enabled = lines.isNotEmpty()) { Text("Share log") }
+            TextButton(share, enabled = canReport) { Text("Share") }
+            Button(copy, enabled = canReport) { Text("Copy report") }
         }
         val scroll = rememberScrollState()
         LaunchedEffect(lines.size) { withFrameNanos { }; scroll.scrollTo(scroll.maxValue) }

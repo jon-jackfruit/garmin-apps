@@ -16,6 +16,10 @@ Every push that changes this folder runs the **Android connectivity test APK** w
 
 `debug.keystore` is a throwaway key, committed so that new builds install over old ones. Don't use it for a release.
 
+## Report results
+
+Each test writes to the on-screen log, which survives a restart. Add what you saw on the watch under **Notes**, then tap **Copy report**. The report has the log plus app, phone, Android and Garmin Connect versions, with API keys removed.
+
 ## Layout
 
 - `commonMain`: workout model, sample week, UI
