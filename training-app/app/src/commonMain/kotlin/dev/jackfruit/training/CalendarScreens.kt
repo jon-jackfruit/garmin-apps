@@ -77,7 +77,7 @@ fun CalendarScreen(state: AppState, navigation: @Composable () -> Unit, copyRepo
         },
         bottomBar = navigation,
         floatingActionButton = {
-            if (!empty) ExtendedFloatingActionButton({ Text("Send to watch") }, { AppIcon(Res.drawable.watch) }, send)
+            if (!empty) ExtendedFloatingActionButton({ Text("Send to watch") }, { AppIcon(Res.drawable.watch, "Send to watch") }, send)
         },
     ) { padding ->
         if (empty) {

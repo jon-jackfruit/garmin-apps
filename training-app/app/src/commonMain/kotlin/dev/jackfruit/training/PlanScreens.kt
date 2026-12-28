@@ -113,10 +113,10 @@ fun CustomiseScreen(state: AppState, initial: PlanSpec) {
             ValuePicker(goal, spec, spec.target) { spec = spec.copy(target = it) }
             NumberPicker("Plan length", "${spec.weeks} weeks", spec.weeks, planWeeks, 1) { spec = spec.copy(weeks = it) }
             Section("Training days") {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     dayNames.forEachIndexed { i, name ->
                         val day = i + 1
-                        FilterChip(day in spec.days, { spec = spec.copy(days = if (day in spec.days) spec.days - day else spec.days + day) }, { Text(name) })
+                        FilterChip(day in spec.days, { spec = spec.copy(days = if (day in spec.days) spec.days - day else spec.days + day) }, { Text(name.take(2)) })
                     }
                 }
             }

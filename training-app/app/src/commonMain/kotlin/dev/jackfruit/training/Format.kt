@@ -34,12 +34,14 @@ fun formatValue(goal: Goal, value: Int) = when (goal) {
     Goal.Hours -> formatHours(value)
 }
 
-/** Such as "+5 km", "1:30 faster" or "+1 h 30 min a week". */
+/** Such as "+5 km", "1 min 30 s faster" or "+1 h 30 min a week". */
 fun formatDelta(s: PlanSpec): String {
     val delta = abs(s.target - s.current)
     return when (s.goal) {
         Goal.Distance -> "+${formatKm(delta)}"
-        Goal.Time -> "${formatClock(delta)} faster"
+        Goal.Time -> listOfNotNull(
+            (delta / 60).takeIf { it > 0 }?.let(::formatHours), (delta % 60).takeIf { it > 0 }?.let { "$it s" },
+        ).joinToString(" ") + " faster"
         Goal.Hours -> "+${formatHours(delta)} a week"
     }
 }

@@ -48,7 +48,7 @@ fun HistoryScreen(state: AppState, navigation: @Composable () -> Unit, update: (
         topBar = { TopAppBar({ Text("History") }) },
         bottomBar = navigation,
         floatingActionButton = {
-            if (!empty) ExtendedFloatingActionButton({ Text("Update from watch") }, { AppIcon(Res.drawable.watch) }, update)
+            if (!empty) ExtendedFloatingActionButton({ Text("Update from watch") }, { AppIcon(Res.drawable.watch, "Update from watch") }, update)
         },
     ) { padding ->
         if (empty) {
