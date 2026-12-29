@@ -142,6 +142,14 @@ tap "Remove Sub 25:00"
 tap "Add a step"; shot achievement
 tap "Less: Under"; tap "Add sub*"; shot category-added
 tap "Back"; tap "Edit goal"; shot goal-edit; tap "Back"
+
+# The prompt for an AI chat. Pasting it straight back should be refused, which also shows that copy and paste work.
+tap "Calendar"; tap "More"; tap "Review with an AI chat"; shot review
+tap "Read it"; shot review-prompt
+tap "Back"; tap "Copy prompt"; tap "Paste the reply"
+adb shell input swipe 500 1800 500 500; sleep 2; shot review-refused
+tap "That is the prompt*"
+tap "Back"; tap "Goals"
 adb shell cmd uimode night yes; sleep 3
 shot goal-dark
 tap "Progress"
@@ -159,4 +167,13 @@ sleep 5
 tap "Goals"; shot demo-goal
 tap "History"; tap "Update from watch"; tap "Update"; shot demo-moved
 tap "See the goal"; shot demo-goal-after
+
+# A reply from a chat, used and then undone. The demo starts with it on the clipboard.
+tap "Calendar"; tap "More"; tap "Review with an AI chat"; tap "Paste the reply"; shot demo-new-plan
+tap "Tempo 3x10 min"; tap "Change my goal too"; shot demo-new-plan-open
+tap "Use this plan and goal"; shot demo-plan-used
+tap "More"; tap "My plans"; shot demo-plans; tap "Back"
+tap "More"; tap "Review with an AI chat"
+adb shell input swipe 500 1800 500 500; sleep 2
+tap "Undo the update"; shot demo-undo; tap "Undo"; tap "No plan yet"
 if adb logcat -d | grep -q "FATAL EXCEPTION"; then exit 1; fi

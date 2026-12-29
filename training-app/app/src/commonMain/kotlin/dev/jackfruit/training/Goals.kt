@@ -297,8 +297,8 @@ fun draft(goal: RaceGoal): GoalDraft {
 
 // --- Fastest times inside a run ---
 
-/** Runs saved before fastest times were read. They are read again if they are still on the watch. */
-fun needsReading(a: Activity) = a.fastest == null && sportOf(a) == Sport.Run && (a.metres ?: 0.0) >= 1_000
+/** Runs saved before fastest times or laps were read. They are read again if they are still on the watch. */
+fun needsReading(a: Activity) = (a.fastest == null || a.laps == null) && sportOf(a) == Sport.Run && (a.metres ?: 0.0) >= 1_000
 
 /** A point in a run: seconds since the start and metres so far. */
 class Moment(val seconds: Double, val metres: Double)

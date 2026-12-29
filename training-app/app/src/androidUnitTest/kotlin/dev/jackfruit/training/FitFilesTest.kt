@@ -6,6 +6,8 @@ import com.garmin.fit.File
 import com.garmin.fit.FileIdMesg
 import com.garmin.fit.Fit
 import com.garmin.fit.FitDecoder
+import com.garmin.fit.Intensity
+import com.garmin.fit.LapMesg
 import com.garmin.fit.RecordMesg
 import com.garmin.fit.SessionMesg
 import com.garmin.fit.WktStepTarget
@@ -80,6 +82,9 @@ class FitFilesTest {
         encoder.write(FileIdMesg().apply { type = File.ACTIVITY; timeCreated = start })
         // Six kilometres at 5:00 a kilometre.
         for (t in 0L..1800L step 5) encoder.write(RecordMesg().apply { timestamp = DateTime(start.timestamp + t); distance = t / 0.3f })
+        for ((from, kind) in listOf(0L to Intensity.WARMUP, 600L to Intensity.ACTIVE)) encoder.write(LapMesg().apply {
+            startTime = DateTime(start.timestamp + from); totalDistance = 2000f; totalTimerTime = 600f; avgHeartRate = 140; intensity = kind
+        })
         encoder.write(SessionMesg().apply {
             startTime = start; timestamp = DateTime(start.timestamp + 1800); sport = com.garmin.fit.Sport.RUNNING
             totalElapsedTime = 1800f; totalTimerTime = 1800f; totalDistance = 6000f
@@ -88,6 +93,7 @@ class FitFilesTest {
         assertEquals(setOf(1_000, 5_000), run.fastest!!.keys)
         assertEquals(300.0, run.fastest!!.getValue(1_000).toDouble(), 1.0)
         assertEquals(1500.0, run.fastest!!.getValue(5_000).toDouble(), 1.0)
+        assertEquals(listOf(Lap(2000.0, 600.0, 140, "warmup"), Lap(2000.0, 600.0, 140)), run.laps)
         assertTrue(!needsReading(run))
         val goals = Goals(RaceGoal(10_000, 3000, monday, suggestedNeeds(10_000, 3000)), listOf(Achievement(Track(Kind.LongestRun), 12_000)))
         val saved = Saved(activities = listOf(run), goals = goals)

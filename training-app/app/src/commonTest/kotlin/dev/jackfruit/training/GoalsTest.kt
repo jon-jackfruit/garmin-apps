@@ -178,7 +178,7 @@ class GoalsTest {
         assertEquals(listOf(ride, gone, read), state.activities.toList())
         // Nothing new was done, so there is nothing to show.
         assertEquals(Screen.Home, state.screen)
-        assertEquals("No new activities. Read the fastest times in 1 earlier run.", (state.task as TaskState.Done).message)
+        assertEquals("No new activities. Read more detail in 1 earlier run.", (state.task as TaskState.Done).message)
     }
 
     @Test fun newBestsOpenWhatMoved() {
