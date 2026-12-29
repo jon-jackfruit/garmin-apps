@@ -43,7 +43,8 @@ data class Track(val kind: Kind, val perWeek: Int = 0) {
 
 private fun times(n: Int) = when (n) { 1 -> "once"; 2 -> "twice"; else -> "$n times" }
 
-val usualStrength = Track(Kind.Strength, 2)
+/** Made when asked for: [Kind] uses functions in this file, so nothing here may need it while the file loads. */
+val usualStrength get() = Track(Kind.Strength, 2)
 
 @Serializable
 data class Achievement(val track: Track, val value: Int)

@@ -137,7 +137,7 @@ tap "Set goal"; shot goal
 adb shell input swipe 500 1800 500 600; sleep 2; shot goal-more
 adb shell input swipe 500 600 500 1800; sleep 2
 tap "Fastest 5K"; shot category
-tap "Remove Sub 26*" || tap "Remove Sub 25:00"
+tap "Remove Sub 25:00"
 tap "Add a step"; shot achievement
 tap "Less: Under"; tap "Add sub*"; shot category-added
 tap "Back"; tap "Edit goal"; shot goal-edit; tap "Back"
