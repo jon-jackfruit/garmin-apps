@@ -92,7 +92,8 @@ tap "Back"
 tap "Send to watch"; shot send
 adb shell input keyevent BACK; sleep 2
 tap "More"; tap "Exercises"; shot exercises
-adb shell input swipe 500 1800 500 500; sleep 2
+# Slowly, as a quick swipe goes on scrolling for a distance that varies.
+adb shell input swipe 500 1800 500 500 2000; sleep 2
 tap "Strap row"; shot how-to-straps
 tap "Back"; tap "Back"
 tap "More"; tap "My plans"; shot plans
@@ -170,7 +171,7 @@ tap "See the goal"; shot demo-goal-after
 
 # A reply from a chat, used and then undone. The demo starts with it on the clipboard.
 tap "Calendar"; tap "More"; tap "Review with an AI chat"; tap "Paste the reply"; shot demo-new-plan
-adb shell input swipe 500 1500 500 900; sleep 2
+adb shell input swipe 500 1500 500 900 2000; sleep 2
 tap "Tempo 3x10 min"; shot demo-new-plan-open
 tap "Use this plan and goals"; shot demo-plan-used
 tap "Goals"; shot demo-milestones; tap "34 km in one run"; shot demo-milestone-picked; tap "Sun 29 August*"; shot demo-milestone-step; tap "Back"; tap "Calendar"
