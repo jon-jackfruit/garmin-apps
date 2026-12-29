@@ -95,8 +95,7 @@ class FitFilesTest {
         assertEquals(1500.0, run.fastest!!.getValue(5_000).toDouble(), 1.0)
         assertEquals(listOf(Lap(2000.0, 600.0, 140, "warmup"), Lap(2000.0, 600.0, 140)), run.laps)
         assertTrue(!needsReading(run))
-        val goals = Goals(RaceGoal(10_000, 3000, monday, suggestedNeeds(10_000, 3000)), listOf(Achievement(Track(Kind.LongestRun), 12_000)))
-        val saved = Saved(activities = listOf(run), goals = goals)
+        val saved = Saved(activities = listOf(run), goal = RaceGoal(10_000, 3_000, monday))
         assertEquals(saved, Json.decodeFromString<Saved>(Json.encodeToString(Saved.serializer(), saved)))
     }
 
