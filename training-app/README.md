@@ -35,7 +35,7 @@ Fastest times are the quickest stretch anywhere in a run, pauses included. Runs 
 
 ## Get the APK
 
-Each push that changes this folder runs the **Training app APK** workflow. Open the run in a browser while signed in to GitHub and download the `.apk` under **Artifacts**.
+Each push to `main` that changes this folder runs the **Training app APK** workflow. For a branch, start it by hand with **Run workflow**. Open the run in a browser while signed in to GitHub and download the `.apk` under **Artifacts**.
 
 `debug.keystore` is a development key, committed so that new builds install over old ones and keep your data. Don't publish an app signed with it.
 

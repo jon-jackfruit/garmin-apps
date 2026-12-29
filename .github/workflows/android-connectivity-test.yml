@@ -2,6 +2,7 @@ name: Android connectivity test APK
 
 on:
   push:
+    branches: [main]
     paths:
       - "android-connectivity-test/**"
       - ".github/workflows/android-connectivity-test.yml"

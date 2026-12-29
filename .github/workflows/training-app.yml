@@ -1,11 +1,18 @@
 name: Training app APK
 
+# Runs by itself only on main. To run it on a branch, use "Run workflow" and pick the branch.
 on:
   push:
+    branches: [main]
     paths:
       - "training-app/**"
       - ".github/workflows/training-app.yml"
   workflow_dispatch:
+    inputs:
+      walkthrough:
+        description: Walk through every screen on an emulator
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -38,6 +45,7 @@ jobs:
   # Installs the APK on an emulator, walks through every screen. Fails if the app crashes.
   smoke:
     needs: build
+    if: github.event_name == 'push' || inputs.walkthrough
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
