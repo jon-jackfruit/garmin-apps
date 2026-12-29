@@ -120,6 +120,7 @@ class ReviewTest {
             "1) 1.0 km 5:30 5:30 /km HR 150; 2) rest 0.2 km 1:30", "Body weight: 72.5 kg", "\"date\":\"2027-01-14\"",
         ).forEach { assertTrue(it in prompt, "Missing: $it\n$prompt") }
         assertTrue("Long ago" !in prompt)
+        println(prompt)
         // Room to spare for the clipboard and for a chat.
         assertTrue(prompt.length < 60_000, "${prompt.length}")
     }
