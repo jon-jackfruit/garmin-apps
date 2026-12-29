@@ -54,6 +54,9 @@ fun App(state: AppState, colors: ColorScheme, copyReport: () -> Unit) {
             is Screen.AddAchievement -> AddAchievementScreen(state, screen.track)
             Screen.SetGoal -> SetGoalScreen(state)
             Screen.WhatMoved -> WhatMovedScreen(state)
+            Screen.Review -> ReviewScreen(state)
+            Screen.ReadPrompt -> ReadPromptScreen(state)
+            is Screen.Preview -> NewPlanScreen(state, screen.plan)
         }
     }
 }

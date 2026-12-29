@@ -72,6 +72,7 @@ fun CalendarScreen(state: AppState, navigation: @Composable () -> Unit, copyRepo
                     IconButton({ menu = true }) { AppIcon(Res.drawable.more_vert, "More") }
                     DropdownMenu(menu, { menu = false }) {
                         if (!empty) DropdownMenuItem({ Text("My plans") }, { menu = false; state.open(Screen.Plans) })
+                        DropdownMenuItem({ Text("Review with an AI chat") }, { menu = false; state.open(Screen.Review) })
                         DropdownMenuItem({ Text("Equipment and strength") }, { menu = false; state.open(Screen.EditProfile) })
                         DropdownMenuItem({ Text("Exercises") }, { menu = false; state.open(Screen.Exercises) })
                         DropdownMenuItem({ Text("Copy report") }, { menu = false; copyReport() })
@@ -243,7 +244,7 @@ fun PlansScreen(state: AppState) {
                 val spec = plan.spec
                 ListItem(
                     headlineContent = { Text(spec.name) },
-                    supportingContent = { Text("${formatDelta(spec)} · ${spec.weeks} weeks\n${plan.start.short()} – ${plan.end.short()}") },
+                    supportingContent = { Text("${plan.about ?: formatDelta(spec)} · ${spec.weeks} weeks\n${plan.start.short()} – ${plan.end.short()}") },
                     leadingContent = { AppIcon(icon(spec.sport), spec.sport.label) },
                     trailingContent = { IconButton({ deleting = plan }) { AppIcon(Res.drawable.delete, "Delete ${spec.name}") } },
                 )

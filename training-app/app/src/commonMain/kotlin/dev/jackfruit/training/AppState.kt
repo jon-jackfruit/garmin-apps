@@ -31,6 +31,9 @@ sealed interface Screen {
     data class AddAchievement(val track: Track?) : Screen
     data object SetGoal : Screen
     data object WhatMoved : Screen
+    data object Review : Screen
+    data object ReadPrompt : Screen
+    data class Preview(val plan: NewPlan) : Screen
 }
 
 enum class Tab { Calendar, Goals, Progress, History }
@@ -102,6 +105,55 @@ class AppState(
     /** What changed in the last update from the watch. */
     var moved by mutableStateOf<List<Moved>>(emptyList())
         private set
+
+    // --- Review with an AI chat ---
+
+    fun reviewPrompt() = reviewPrompt(Saved(plans.toList(), activities.toList(), profile, goals), today)
+
+    /** Why the last thing pasted could not be used. */
+    var pasteProblem by mutableStateOf<Reply.Problem?>(null)
+        private set
+    var undo by mutableStateOf(saved.undo)
+        private set
+
+    fun paste(text: String) {
+        val reply = readReply(text, today)
+        pasteProblem = reply as? Reply.Problem
+        pasteProblem?.let { log("✗ Pasted plan: ${it.message ?: it.text}") }
+        if (reply is Reply.Ready) open(Screen.Preview(reply.plan))
+    }
+
+    fun use(new: NewPlan, withGoal: Boolean) {
+        undo = Undo(today, plans.toList(), goals)
+        setPlans(withReview(plans, new, newId(), now().second))
+        if (withGoal && new.goal != null) goals = goals.with(new.goal)
+        save()
+        showWeek(new.sessions.first().date.monday())
+    }
+
+    fun undoReview() {
+        val before = undo ?: return
+        undo = null
+        setPlans(before.plans)
+        goals = before.goals
+        save()
+        showWeek(today.monday())
+    }
+
+    private fun setPlans(new: List<Plan>) {
+        val list = new.toList()
+        plans.clear()
+        plans.addAll(list)
+    }
+
+    private fun newId() = Random.nextLong(1, Int.MAX_VALUE.toLong())
+
+    private fun showWeek(monday: LocalDate) {
+        stack.clear()
+        stack.add(Screen.Home)
+        tab = Tab.Calendar
+        weekStart = monday
+    }
 
     /** For bug reports: what the goal page has to go on. */
     fun goalReport(): String {
@@ -190,12 +242,9 @@ class AppState(
         if (today.dayOfWeek == DayOfWeek.MONDAY) today else today.monday().plus(7, DateTimeUnit.DAY)
 
     fun addPlan(spec: PlanSpec, start: LocalDate) {
-        plans.add(Plan(Random.nextLong(1, Int.MAX_VALUE.toLong()), now().second, spec, start, buildWorkouts(spec)))
+        plans.add(Plan(newId(), now().second, spec, start, buildWorkouts(spec)))
         save()
-        stack.clear()
-        stack.add(Screen.Home)
-        tab = Tab.Calendar
-        weekStart = start
+        showWeek(start)
     }
 
     fun deletePlan(plan: Plan) {
@@ -231,8 +280,8 @@ class AppState(
             else -> "Added ${new.size} activities."
         } + when (again.size) {
             0 -> ""
-            1 -> " Read the fastest times in 1 earlier run."
-            else -> " Read the fastest times in ${again.size} earlier runs."
+            1 -> " Read more detail in 1 earlier run."
+            else -> " Read more detail in ${again.size} earlier runs."
         }
     }
 
@@ -253,5 +302,5 @@ class AppState(
         }
     }
 
-    private fun save() = storage.save(Saved(plans.toList(), activities.toList(), profile, goals))
+    private fun save() = storage.save(Saved(plans.toList(), activities.toList(), profile, goals, undo))
 }

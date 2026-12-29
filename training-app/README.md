@@ -12,6 +12,7 @@ Makes running, cycling and strength plans, sends them to a Garmin watch over USB
 6. **Exercises** (under More) shows how to do each one, with a moving figure. In a strength session, tap an exercise to see it.
 7. **Goals** shows how close your bests are to a race time you pick, with an achievement at each step. Tap a bar for every step, or to add and remove some. A switch adds a paler part for where your plans lead.
 8. **Progress** charts what you have done and what is still planned, by day, week or month. Pinch to zoom.
+9. **Review with an AI chat** (under More) copies a prompt with your recent training, goal and plan. Paste it into any AI chat, answer its questions, then paste its final reply back into the app. You see what changes first, and can undo it.
 
 The phone needs a USB hub between it and the watch, and the watch's USB Mode set to MTP. Tested with a Forerunner 165 Music.
 
@@ -26,6 +27,12 @@ Each plan aims for a longer distance, a faster time or more hours a week. The lo
 Fastest times are the quickest stretch anywhere in a run, pauses included. Runs saved before this was added are read again on the next update, if they are still on the watch.
 
 `DemoActivity` is only in debug builds. CI opens it to see an update from the watch without one.
+
+## Reviews with an AI chat
+
+`ReviewPrompt.kt` writes the prompt and `ReviewReply.kt` reads the reply. The chat knows nothing about the app, so the prompt explains everything, including the reply format (JSON). Change the two files together: a test checks that the example in the prompt can be read.
+
+A new plan replaces every session from its start date on. If a reply has mistakes, nothing changes, and the app gives a message to send back to the chat. The plans and goal from before the last review are kept so that it can be undone.
 
 ## Exercises
 

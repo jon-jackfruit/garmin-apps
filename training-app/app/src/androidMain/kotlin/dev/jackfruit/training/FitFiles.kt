@@ -169,6 +169,18 @@ object FitFiles {
         }
     }
 
+    /** The laps that started during one session. */
+    private fun laps(all: List<LapMesg>, session: SessionMesg): List<Lap> {
+        val start = session.startTime?.timestamp ?: return emptyList()
+        val end = session.totalElapsedTime?.let { start + it.toLong() + 1 } ?: Long.MAX_VALUE
+        return all.filter { lap -> lap.startTime?.timestamp?.let { it in start..end } == true }.map {
+            Lap(
+                it.totalDistance?.toDouble(), it.totalTimerTime?.toDouble(), it.avgHeartRate?.toInt(),
+                it.intensity?.takeIf { kind -> kind != Intensity.ACTIVE && kind != Intensity.INVALID }?.name?.lowercase(),
+            )
+        }
+    }
+
     /** One entry per session, as a triathlon has several in one file. */
     fun activities(file: String, input: InputStream): List<Activity> {
         val m = FitDecoder().decode(input)
@@ -191,6 +203,7 @@ object FitFiles {
                 sets = sets,
                 workout = workout,
                 fastest = if (s.sport == com.garmin.fit.Sport.RUNNING) fastest(points(m.recordMesgs, s)) else null,
+                laps = if (s.sport == com.garmin.fit.Sport.RUNNING) laps(m.lapMesgs, s) else null,
             )
         }
     }
