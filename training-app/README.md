@@ -25,7 +25,7 @@ Each plan aims for a longer distance, a faster time or more hours a week. The lo
 The race is the only goal that is saved. `Goals.kt` works out the rest from the plans and the history:
 
 - **Steps** are the weeks of the plan that go further than the ones before, for each measure. They only count what was done since the plans now running began, and distances and hours can be 5% short, as planned lengths are often estimates.
-- **The main thing in a week** is the race, a time to beat, or a new longest run, most running or most hours, in that order. Otherwise it is an easier week.
+- **The main thing in a week** is the race, a time to beat, or a new longest run, most running or most hours, in that order. Otherwise it is an easier week. It only counts what was done in that week.
 - **Times** come from `Workout.aim`, as a plan cannot show them any other way.
 
 The time that bests point to uses Riegel's formula, which tends to be too hopeful for a marathon.

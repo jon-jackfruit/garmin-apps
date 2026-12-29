@@ -120,7 +120,7 @@ private fun bar(kind: Kind, course: Course?, activities: List<Activity>): GoalBa
 fun bars(course: Course?, activities: List<Activity>): List<GoalBar> =
     Kind.entries.map { bar(it, course, activities) }.filter { it.best != null || it.steps.isNotEmpty() }
 
-/** A week of the plans, and the main thing to achieve in it. [doneOn] is when that was reached. */
+/** A week of the plans, and the main thing to achieve in it. [doneOn] is when that was reached, counting only what was done that week. */
 class Week(val monday: LocalDate, val kind: Kind, val goal: Record, val doneOn: LocalDate?, val lighter: Boolean = false, val race: Boolean = false)
 
 /** Most important first, for when a week has more than one. */
@@ -129,16 +129,17 @@ private val importance = Kind.entries.filter { it.timed }.asReversed() + listOf(
 fun weeks(course: Course): List<Week> {
     val bars = importance.map { bar(it, course, course.done) }
     return course.sessions.groupBy { it.start.date.monday() }.entries.sortedBy { it.key }.mapNotNull { (monday, sessions) ->
+        val done = course.done.filter { it.start.date.monday() == monday }
+        fun doneOn(kind: Kind, goal: Record) = marks(kind, done).firstOrNull { kind.meets(it.value, goal.value) }?.date
         val race = course.race?.takeIf { it.date.monday() == monday }
         val bar = if (race != null) bars.first { it.kind == raceKind(race.metres) } else bars.firstOrNull { b -> b.steps.any { it.date.monday() == monday } }
         if (bar != null) {
             val goal = race?.let { Record(it.date, it.seconds) } ?: bar.steps.last { it.date.monday() == monday }
-            Week(monday, bar.kind, goal, bar.date(goal), race = race != null)
+            Week(monday, bar.kind, goal, doneOn(bar.kind, goal), race = race != null)
         } else {
             // Nothing new, so the aim is only to do the week.
             val goal = steps(Kind.WeekHours, sessions).lastOrNull() ?: return@mapNotNull null
-            val done = marks(Kind.WeekHours, course.done.filter { it.start.date.monday() == monday })
-            Week(monday, Kind.WeekHours, goal, done.firstOrNull { Kind.WeekHours.meets(it.value, goal.value) }?.date, lighter = true)
+            Week(monday, Kind.WeekHours, goal, doneOn(Kind.WeekHours, goal), lighter = true)
         }
     }
 }

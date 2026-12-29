@@ -82,6 +82,9 @@ class GoalsTest {
         assertEquals(Kind.LongestRun, weeks[0].kind)
         assertEquals("5K in under 30:00" to day(16), describe(weeks[2]) to weeks[2].doneOn)
         assertTrue(weeks[3].lighter)
+        // A very long run in the first week does not tick off the weeks to come.
+        val early = weeks(course(plans, goal, listOf(activity(5, km = 30.0)), day(17))!!)
+        assertEquals(listOf(day(5)), early.mapNotNull { it.doneOn })
         assertTrue(weeks.last().race && weeks.last().goal == Record(day(80), 3_600))
         // Sessions after the race are not on the way to it.
         assertEquals(5, weeks(course(plans, goal.copy(date = day(30)), done, day(17))!!).size)

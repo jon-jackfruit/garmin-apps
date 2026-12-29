@@ -177,7 +177,7 @@ private fun WeeksView(state: AppState, weeks: List<Week>) {
                 Column(
                     Modifier.width(cell).clip(RoundedCornerShape(12.dp)).background(if (i == chosen) colors.surfaceContainerHigh else Color.Transparent)
                         .selectable(i == chosen, role = Role.Tab) { picked = i }
-                        .clearAndSetSemantics { contentDescription = "Week ${i + 1}, ${describe(week)}" + if (done) ", done" else ""; selected = i == chosen }
+                        .clearAndSetSemantics { contentDescription = "${if (week.race) "Race day" else "Week ${i + 1}"}, ${describe(week)}" + if (done) ", done" else ""; selected = i == chosen }
                         .padding(vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
@@ -196,7 +196,7 @@ private fun WeeksView(state: AppState, weeks: List<Week>) {
                         }
                     }
                     Text(
-                        "${i + 1}", style = type.labelMedium, fontWeight = if (i == now) FontWeight.Bold else null,
+                        if (week.race) "Race" else "${i + 1}", softWrap = false, style = type.labelMedium, fontWeight = if (i == now) FontWeight.Bold else null,
                         color = if (i == now) colors.primary else colors.onSurfaceVariant,
                     )
                 }
@@ -211,7 +211,7 @@ private fun WeeksView(state: AppState, weeks: List<Week>) {
         Column(Modifier.weight(1f)) {
             Text(describe(week), style = type.bodyLarge, fontWeight = FontWeight.Medium)
             Quiet(
-                "Week ${chosen + 1} · " + when {
+                "${if (week.race) "Race day" else "Week ${chosen + 1}"} · " + when {
                     week.doneOn != null -> "Done on ${week.doneOn.long()}"
                     week.goal.date < state.today -> "Was planned for ${week.goal.date.long()}"
                     else -> "${week.goal.date.dayName()} ${week.goal.date.long()}"

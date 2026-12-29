@@ -330,8 +330,8 @@ private fun MoveSheet(
                 is Length.Metres -> {}
             }
             if (exercise != null) {
-                // The person's own dumbbells, or every kilo when none are entered.
-                val owned = p.dumbbells.filter { it.pair || !exercise.facts.pair }.map { it.kilos }.ifEmpty { (1..60).map { it.toDouble() } }
+                // The person's own dumbbells, or common weights when none are entered.
+                val owned = p.dumbbells.filter { it.pair || !exercise.facts.pair }.map { it.kilos }.ifEmpty { ((2..30 step 2) + (35..60 step 5)).map { it.toDouble() } }
                 PickRow("Weight", step.kilos?.let { weightText(it, exercise) } ?: "None", step.kilos ?: 0.0, listOf(0.0) + owned) { kilos -> set(step.copy(kilos = kilos.takeIf { it > 0 })) }
             }
             if (exercise != null && (block != null || move.rest != null)) {
