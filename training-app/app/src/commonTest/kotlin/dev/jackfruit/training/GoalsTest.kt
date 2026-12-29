@@ -197,6 +197,7 @@ class GoalsTest {
         assertEquals("Sub-25 5K", goalTitle(RaceGoal(5_000, 1500, monday, emptyList())))
         assertEquals("Sub-1:26 half marathon", goalTitle(RaceGoal(HALF_METRES, 5160, monday, emptyList())))
         assertEquals("Sub 1:26", formatStep(Kind.FastestHalf, 5160))
+        assertEquals("Sub 1:10:00", formatStep(Kind.Fastest10K, 4200))
         assertEquals("24.9 km", formatBest(Kind.LongestRun, 24_990))
         assertEquals("0.1 km to go", formatGap(Kind.LongestRun, 24_990, 25_000))
         assertEquals(listOf("7", "7.5", "8 h"), listOf(formatMark(Kind.WeekHours, 420, false), formatMark(Kind.WeekHours, 450, false), formatMark(Kind.WeekHours, 480, true)))

@@ -150,9 +150,10 @@ tap "More"; tap "Exercises"; tap "Goblet squat"; shot how-to-dark
 adb shell pidof $app
 
 # A pretend update from the watch, to see what moved.
-adb root >/dev/null; sleep 5
+adb root || true
+sleep 5; adb wait-for-device
 adb shell cmd uimode night no; sleep 2
-adb shell am start -W -n $app/.DemoActivity >/dev/null; sleep 5
+adb shell am start -W -n $app/.DemoActivity; sleep 5
 tap "Goals"; shot demo-goal
 tap "History"; tap "Update from watch"; tap "Update"; shot demo-moved
 adb shell input swipe 500 1500 500 500; sleep 2; shot demo-moved-more

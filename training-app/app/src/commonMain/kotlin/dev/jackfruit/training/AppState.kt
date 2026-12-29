@@ -90,7 +90,7 @@ class AppState(
     /** Opens the goal to edit, or a new one. */
     fun setGoal() {
         goalDraft = goals.race?.let { draft(it) }
-            ?: GoalDraft(HALF_METRES, startingTarget(HALF_METRES, activities), today.plus(16 * 7, DateTimeUnit.DAY))
+            ?: GoalDraft(HALF_METRES, startingTarget(HALF_METRES, activities), today.monday().plus(16 * 7 + 6, DateTimeUnit.DAY)) // a Sunday, as most races are
         open(Screen.SetGoal)
     }
 

@@ -307,6 +307,9 @@ private fun tenths(metres: Int) = formatKm(metres / 100 * 100)
 private fun weeks(n: Int) = if (n == 1) "1 week" else "$n weeks"
 private fun clock(seconds: Int) = if (seconds >= 3600 && seconds % 60 == 0) formatClock(seconds).removeSuffix(":00") else formatClock(seconds)
 
+/** Only the long races leave out the seconds, as "1:10" for a 10K would look like minutes. */
+private fun clock(kind: Kind, seconds: Int) = if (kind.metres >= HALF_METRES) clock(seconds) else formatClock(seconds)
+
 /** A best, such as "41:35", "24.3 km" or "6 weeks". */
 fun formatBest(kind: Kind, value: Int) = when {
     kind.timed -> formatClock(value)
@@ -316,11 +319,11 @@ fun formatBest(kind: Kind, value: Int) = when {
 }
 
 /** An achievement, such as "Sub 40:00" or "25 km". */
-fun formatStep(kind: Kind, value: Int) = if (kind.timed) "Sub ${clock(value)}" else formatBest(kind, value)
+fun formatStep(kind: Kind, value: Int) = if (kind.timed) "Sub ${clock(kind, value)}" else formatBest(kind, value)
 
 /** The same under a bar, where only the last one has room for its unit. */
 fun formatMark(kind: Kind, value: Int, last: Boolean) = when {
-    kind.timed -> clock(value)
+    kind.timed -> clock(kind, value)
     last -> formatBest(kind, value)
     kind == Kind.WeekHours -> if (value % 60 == 0) "${value / 60}" else "${(value / 6.0).roundToInt() / 10.0}"
     kind == Kind.Strength -> "$value"
