@@ -29,6 +29,7 @@ sealed interface Screen {
     data class HowTo(val exercise: Exercise) : Screen
     data class Category(val track: Track) : Screen
     data class AddAchievement(val track: Track?) : Screen
+    data class EditMilestone(val milestone: Milestone?) : Screen
     data object SetGoal : Screen
     data object WhatMoved : Screen
     data object Review : Screen

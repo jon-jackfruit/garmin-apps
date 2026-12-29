@@ -56,6 +56,16 @@ class GoalsTest {
         assertNull(timeline(Goals(), emptyList(), listOf(running), day(20)))
     }
 
+    @Test fun milestonesCanBeAddedMovedAndRemoved() {
+        val long = Milestone(Achievement(Track(Kind.LongestRun), 12_000), day(30))
+        val trial = Milestone(Achievement(Track(Kind.Fastest10K), 3_900), day(40))
+        val both = Goals().replacing(null, trial).replacing(null, long)
+        assertEquals(listOf(long, trial), both.milestones)
+        val moved = long.copy(date = day(50))
+        assertEquals(listOf(trial, moved), both.replacing(long, moved).milestones)
+        assertEquals(listOf(trial), both.replacing(long, null).milestones)
+    }
+
     @Test fun aTimeHasToBeUnderTheStep() {
         val exactly = bar(Track(Kind.Fastest5K), Goals(), listOf(ran(5_000, 1500)))
         assertEquals(1500, exactly.next)

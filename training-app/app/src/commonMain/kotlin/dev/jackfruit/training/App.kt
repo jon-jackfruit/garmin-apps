@@ -52,6 +52,7 @@ fun App(state: AppState, colors: ColorScheme, copyReport: () -> Unit) {
             is Screen.HowTo -> HowToScreen(state, screen.exercise)
             is Screen.Category -> CategoryScreen(state, screen.track)
             is Screen.AddAchievement -> AddAchievementScreen(state, screen.track)
+            is Screen.EditMilestone -> MilestoneScreen(state, screen.milestone)
             Screen.SetGoal -> SetGoalScreen(state)
             Screen.WhatMoved -> WhatMovedScreen(state)
             Screen.Review -> ReviewScreen(state)

@@ -71,6 +71,9 @@ data class Goals(
     fun adding(a: Achievement) = copy(added = (added - a) + a, removed = removed - a)
 
     fun removing(a: Achievement) = copy(added = added - a, removed = (removed - a) + a, milestones = milestones.filter { it.what != a })
+
+    /** Puts [new] in the place of [old]. Without [old] it is added, and without [new] the old one goes. */
+    fun replacing(old: Milestone?, new: Milestone?) = copy(milestones = (milestones.filter { it != old } + listOfNotNull(new)).sortedBy { it.date })
 }
 
 // --- Bests ---
@@ -231,7 +234,9 @@ fun moved(goals: Goals, before: List<Activity>, after: List<Activity>): List<Mov
 // --- Timeline ---
 
 /** A milestone, or the race when [what] is null. */
-class Stop(val what: Achievement?, val date: LocalDate, val done: Boolean)
+class Stop(val what: Achievement?, val date: LocalDate, val done: Boolean) {
+    val milestone get() = what?.let { Milestone(it, date) }
+}
 
 /** The way to the goal, from the start of the training for it to the last of [points]. */
 class Timeline(val start: LocalDate, val points: List<Stop>) {

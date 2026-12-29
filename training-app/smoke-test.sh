@@ -174,7 +174,13 @@ tap "Calendar"; tap "More"; tap "Review with an AI chat"; tap "Paste the reply";
 adb shell input swipe 500 1500 500 900 2000; sleep 2
 tap "Tempo 3x10 min"; shot demo-new-plan-open
 tap "Use this plan and goals"; shot demo-plan-used
-tap "Goals"; shot demo-milestones; tap "34 km in one run"; shot demo-milestone-picked; tap "Sun 29 August*"; shot demo-milestone-step; tap "Back"; tap "Calendar"
+tap "Goals"; shot demo-milestones; tap "34 km in one run"; shot demo-milestone-picked; tap "Sun 29 August*"; shot demo-milestone-step; tap "Back"
+tap "5K in under 19:30"; tap "Edit this milestone"; tap "Less: Under"; shot milestone-edit
+tap "Date"; shot milestone-date; tap "Cancel"
+tap "Save milestone"; tap "5K in under 19:25"; tap "Add a milestone"; tap "More: Longest run"; shot milestone-add
+tap "Add milestone"; shot milestone-added
+tap "* in one run"; tap "Edit this milestone"; tap "Remove milestone"; shot milestone-removed
+tap "Calendar"
 tap "More"; tap "My plans"; shot demo-plans; tap "Back"
 tap "More"; tap "Review with an AI chat"
 adb shell input swipe 500 1800 500 500; sleep 2

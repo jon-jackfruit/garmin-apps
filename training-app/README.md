@@ -10,7 +10,7 @@ Makes running, cycling and strength plans, sends them to a Garmin watch over USB
 4. **Send to watch** copies the next 7 or 14 days. Unplug the watch and the workouts appear in its training calendar.
 5. **Update from watch** adds new activities to the history.
 6. **Exercises** (under More) shows how to do each one, with a moving figure. In a strength session, tap an exercise to see it.
-7. **Goals** shows how close your bests are to a race time you pick, with an achievement at each step. Tap a bar for every step, or to add and remove some. A switch adds a paler part for where your plans lead.
+7. **Goals** has a timeline of milestones, which you can add, edit and remove. It also shows how close your bests are to a race time you pick, with an achievement at each step. Tap a bar for every step, or to add and remove some. A switch adds a paler part for where your plans lead.
 8. **Progress** charts what you have done and what is still planned, by day, week or month. Pinch to zoom.
 9. **Review with an AI chat** (under More) copies a prompt with your recent training, goal and plan. Paste it into any AI chat, answer its questions, then paste its final reply back into the app. You see what changes first, and can undo it.
 

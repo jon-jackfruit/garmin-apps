@@ -69,8 +69,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.jackfruit.training.res.*
 import dev.jackfruit.training.res.Res
+import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.daysUntil
+import kotlinx.datetime.plus
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 
@@ -207,18 +209,24 @@ private fun TimelineView(state: AppState, timeline: Timeline) {
     val track = point.what?.track ?: Track(raceKind(state.goals.race!!.metres))
     val value = point.what?.value ?: state.goals.race!!.seconds
     val days = state.today.daysUntil(point.date)
-    Column(Modifier.fillMaxWidth().clickable(onClickLabel = "See every step") { state.open(Screen.Category(track)) }.padding(top = 8.dp, bottom = 14.dp)) {
-        Text(point.what?.let(::describe) ?: goalTitle(state.goals.race!!), style = type.bodyLarge, fontWeight = FontWeight.Medium)
-        val reached = if (point.done) bar(track, state.goals, state.activities).date(value) else null
-        Quiet(
-            when {
-                reached != null -> "Done on ${reached.long()}"
-                days < 0 -> "Was due ${point.date.long()}, not reached yet"
-                days == 0 -> "Today"
-                days == 1 -> "Tomorrow"
-                else -> "${point.date.dayName()} ${point.date.long()}, " + if (days < 14) "$days days to go" else "${days / 7} weeks to go"
-            },
-        )
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).clickable(onClickLabel = "See every step") { state.open(Screen.Category(track)) }.padding(top = 8.dp, bottom = 14.dp, end = 8.dp)) {
+            Text(point.what?.let(::describe) ?: goalTitle(state.goals.race!!), style = type.bodyLarge, fontWeight = FontWeight.Medium)
+            val reached = if (point.done) bar(track, state.goals, state.activities).date(value) else null
+            Quiet(
+                when {
+                    reached != null -> "Done on ${reached.long()}"
+                    days < 0 -> "Was due ${point.date.long()}, not reached yet"
+                    days == 0 -> "Today"
+                    days == 1 -> "Tomorrow"
+                    else -> "${point.date.dayName()} ${point.date.long()}, " + if (days < 14) "$days days to go" else "${days / 7} weeks to go"
+                },
+            )
+        }
+        IconButton({ if (point.what == null) state.setGoal() else state.open(Screen.EditMilestone(point.milestone)) }) {
+            AppIcon(Res.drawable.edit, if (point.what == null) "Edit the race" else "Edit this milestone")
+        }
+        IconButton({ state.open(Screen.EditMilestone(null)) }) { AppIcon(Res.drawable.add, "Add a milestone") }
     }
 }
 
@@ -404,34 +412,85 @@ fun AddAchievementScreen(state: AppState, from: Track?) {
         },
     ) { modifier ->
         Column(modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
-            choices.forEach { choice ->
-                val on = kind in choice.kinds
-                Row(
-                    Modifier.fillMaxWidth().selectable(on, role = Role.RadioButton) {
-                        if (!on) choose(if (choice.kinds.first() == Kind.Strength) usualStrength else Track(if (choice.kinds.size > 1) Kind.Fastest5K else choice.kinds.first()))
-                    }.padding(vertical = 12.dp),
-                    Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
-                ) {
-                    AppIcon(choice.icon)
-                    Column(Modifier.weight(1f)) {
-                        Text(choice.label, style = type.titleMedium)
-                        Quiet(choice.example)
-                    }
-                    RadioButton(on, null)
-                }
-                HorizontalDivider()
-            }
+            Choices(kind, ::choose)
             Spacer(Modifier.height(16.dp))
-            if (kind.timed) {
-                val all = Kind.entries.filter { it.timed }
-                val i = all.indexOf(kind)
-                Stepper("Distance", raceName(kind), i > 0, i < all.lastIndex) { choose(Track(all[i + it])) }
-            }
-            if (kind == Kind.Strength) Stepper("Sessions a week", "${track.perWeek}", track.perWeek > 1, track.perWeek < 6) { choose(Track(kind, track.perWeek + it)) }
-            ValueStepper(if (kind.timed) "Under" else if (kind == Kind.Strength) "Weeks in a row" else kind.label, kind, value) { value = it }
+            Amount(track, value, ::choose) { value = it }
             Quiet(problem ?: bar.best?.let { "Your best so far: ${formatBest(kind, it)}" } ?: "Nothing recorded yet", Modifier.padding(top = 12.dp))
         }
     }
+}
+
+@Composable
+private fun Choices(kind: Kind, choose: (Track) -> Unit) = choices.forEach { choice ->
+    val on = kind in choice.kinds
+    Row(
+        Modifier.fillMaxWidth().selectable(on, role = Role.RadioButton) {
+            if (!on) choose(if (choice.kinds.first() == Kind.Strength) usualStrength else Track(if (choice.kinds.size > 1) Kind.Fastest5K else choice.kinds.first()))
+        }.padding(vertical = 12.dp),
+        Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
+    ) {
+        AppIcon(choice.icon)
+        Column(Modifier.weight(1f)) {
+            Text(choice.label, style = type.titleMedium)
+            Quiet(choice.example)
+        }
+        RadioButton(on, null)
+    }
+    HorizontalDivider()
+}
+
+@Composable
+private fun Amount(track: Track, value: Int, choose: (Track) -> Unit, change: (Int) -> Unit) {
+    val kind = track.kind
+    if (kind.timed) {
+        val all = Kind.entries.filter { it.timed }
+        val i = all.indexOf(kind)
+        Stepper("Distance", raceName(kind), i > 0, i < all.lastIndex) { choose(Track(all[i + it])) }
+    }
+    if (kind == Kind.Strength) Stepper("Sessions a week", "${track.perWeek}", track.perWeek > 1, track.perWeek < 6) { choose(Track(kind, track.perWeek + it)) }
+    ValueStepper(if (kind.timed) "Under" else if (kind == Kind.Strength) "Weeks in a row" else kind.label, kind, value, change)
+}
+
+// --- Adding or editing a milestone ---
+
+@Composable
+fun MilestoneScreen(state: AppState, old: Milestone?) {
+    fun start(track: Track) = bar(track, state.goals, state.activities).let { it.next ?: it.steps.last() }
+    var track by remember { mutableStateOf(old?.what?.track ?: Track(Kind.LongestRun)) }
+    var value by remember { mutableStateOf(old?.what?.value ?: start(track)) }
+    // A Sunday about four weeks away, but not after the race.
+    var date by remember {
+        mutableStateOf(old?.date ?: state.today.monday().plus(4 * 7 + 6, DateTimeUnit.DAY).let { d -> state.goals.race?.date?.takeIf { it in state.today..d } ?: d })
+    }
+    var pickDate by remember { mutableStateOf(false) }
+    fun choose(new: Track) { track = new; value = start(new) }
+    fun save(new: Milestone?) {
+        state.update(state.goals.replacing(old, new))
+        state.back()
+    }
+    val new = Milestone(Achievement(track, value), date)
+    val bar = bar(track, state.goals, state.activities)
+    val problem = when {
+        new.what != old?.what && bar.done(value) -> "You have already done this."
+        state.goals.milestones.any { it != old && it.what == new.what } -> "This is already a milestone."
+        else -> null
+    }
+    SubScreen(
+        state, if (old == null) "Add a milestone" else "Edit milestone",
+        bottomBar = { BottomButton(if (old == null) "Add milestone" else "Save milestone", problem == null && new != old) { save(new) } },
+        actions = { if (old != null) IconButton({ save(null) }) { AppIcon(Res.drawable.delete, "Remove milestone") } },
+    ) { modifier ->
+        Column(modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
+            if (old == null) Choices(track.kind, ::choose)
+            Spacer(Modifier.height(16.dp))
+            Amount(track, value, ::choose) { value = it }
+            Spacer(Modifier.height(8.dp))
+            Field("Date", "${date.dayName()} ${date.short()} ${date.year}") { pickDate = true }
+            Quiet(problem ?: bar.best?.let { "Your best so far: ${formatBest(track.kind, it)}" } ?: "Nothing recorded yet", Modifier.padding(top = 12.dp))
+            Quiet("This does not change the sessions in your plan.", Modifier.padding(top = 4.dp))
+        }
+    }
+    if (pickDate) PickDate(date, state.today, { pickDate = false }) { date = it; pickDate = false }
 }
 
 private fun raceName(kind: Kind) = when (kind) {
