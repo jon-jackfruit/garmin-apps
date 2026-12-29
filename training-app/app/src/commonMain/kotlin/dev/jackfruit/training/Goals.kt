@@ -55,17 +55,21 @@ data class Achievement(val track: Track, val value: Int)
 @Serializable
 data class RaceGoal(val metres: Int, val seconds: Int, val date: LocalDate, val needs: List<Achievement>)
 
+/** An achievement to reach by [date], on the way to the goal. */
+@Serializable
+data class Milestone(val what: Achievement, val date: LocalDate)
+
 /** [added] and [removed] are the user's changes to the usual achievements. [showPlans] also marks where the plans lead. */
 @Serializable
 data class Goals(
     val race: RaceGoal? = null, val added: List<Achievement> = emptyList(), val removed: List<Achievement> = emptyList(),
-    val showPlans: Boolean = true,
+    val showPlans: Boolean = true, val milestones: List<Milestone> = emptyList(),
 ) {
     fun need(track: Track) = race?.needs?.firstOrNull { it.track == track }?.value
 
     fun adding(a: Achievement) = copy(added = (added - a) + a, removed = removed - a)
 
-    fun removing(a: Achievement) = copy(added = added - a, removed = (removed - a) + a)
+    fun removing(a: Achievement) = copy(added = added - a, removed = (removed - a) + a, milestones = milestones.filter { it.what != a })
 }
 
 // --- Bests ---
@@ -176,7 +180,7 @@ class GoalBar(val track: Track, val marks: List<Record>, val steps: List<Int>, v
 private fun Kind.easier(a: Int, than: Int) = if (timed) a > than else a < than
 
 fun bar(track: Track, goals: Goals, activities: List<Activity>, planned: List<Activity> = emptyList()): GoalBar {
-    val mine = goals.added.filter { it.track == track }.map { it.value }
+    val mine = (goals.added + goals.milestones.map { it.what }).filter { it.track == track }.map { it.value }
     val hidden = goals.removed.filter { it.track == track }.map { it.value }
     val steps = (track.kind.ladder - hidden.toSet() + mine + listOfNotNull(goals.need(track))).distinct()
     val done = marks(track, activities)
@@ -188,22 +192,29 @@ fun bar(track: Track, goals: Goals, activities: List<Activity>, planned: List<Ac
 fun bars(goals: Goals, activities: List<Activity>, planned: List<Activity> = emptyList()): List<GoalBar> {
     val usual = Kind.entries.map { if (it == Kind.Strength) usualStrength else Track(it) }
     val needed = goals.race?.needs.orEmpty().map { it.track }
-    val added = goals.added.map { it.track }
+    val added = (goals.added + goals.milestones.map { it.what }).map { it.track }
     return (needed + usual + added).distinct().map { bar(it, goals, activities, planned) }
         .filter { it.need != null || it.best != null || it.track in added || goals.race == null && it.track.kind != Kind.FastestMarathon }
         .sortedWith(compareBy({ it.track.kind }, { it.track.perWeek }))
 }
 
-/** The sessions still to come, up to [until], as if they were done. Only a plan's last session promises a time: its target. */
-fun asDone(scheduled: List<Scheduled>, activities: List<Activity>, today: LocalDate, until: LocalDate?): List<Activity> =
+/**
+ * The sessions still to come, up to [until], as if they were done.
+ * Only two promise a time: a plan's last session its target, and a run on the day of one of the [milestones] that milestone.
+ */
+fun asDone(
+    scheduled: List<Scheduled>, activities: List<Activity>, today: LocalDate, until: LocalDate?, milestones: List<Milestone> = emptyList(),
+): List<Activity> =
     stillPlanned(scheduled, activities, today).filter { until == null || it.date <= until }.map { s ->
         val spec = s.plan.spec
         val race = when (spec.raceMetres) { 21_100 -> HALF_METRES; 42_200 -> MARATHON_METRES; else -> spec.raceMetres }
         val aims = spec.goal == Goal.Time && s.workout.week == spec.weeks - 1 && s.workout.name.startsWith("Goal")
+        val timed = milestones.filter { it.date == s.date && it.what.track.kind.timed && s.workout.sport == Sport.Run && s.workout.metres >= it.what.track.kind.metres }
+            .associate { it.what.track.kind.metres to it.what.value }
         Activity(
             "planned", "", LocalDateTime(s.date, LocalTime(23, 59)), // after anything already done that day
             sport = when (s.workout.sport) { Sport.Run -> "RUNNING"; Sport.Ride -> "CYCLING"; Sport.Strength -> "STRENGTH_TRAINING" },
-            metres = s.workout.metres.toDouble(), seconds = s.workout.minutes * 60.0, fastest = if (aims) mapOf(race to spec.target) else null,
+            metres = s.workout.metres.toDouble(), seconds = s.workout.minutes * 60.0, fastest = (timed + if (aims) mapOf(race to spec.target) else emptyMap()).ifEmpty { null },
         )
     }
 
@@ -354,6 +365,15 @@ fun formatBest(kind: Kind, value: Int) = when {
 
 /** An achievement, such as "Sub 40:00" or "25 km". */
 fun formatStep(kind: Kind, value: Int) = if (kind.timed) "Sub ${clock(kind, value)}" else formatBest(kind, value)
+
+/** A whole phrase, such as "10K in under 1:05:00". */
+fun describe(a: Achievement): String = when (a.track.kind) {
+    Kind.LongestRun -> "${tenths(a.value)} in one run"
+    Kind.WeekDistance -> "${tenths(a.value)} of running in a week"
+    Kind.WeekHours -> "${formatHours(a.value)} of training in a week"
+    Kind.Strength -> "Strength ${times(a.track.perWeek)} a week for ${weeks(a.value)}"
+    else -> "${a.track.kind.label.removePrefix("Fastest ").replaceFirstChar { it.uppercase() }} in under ${formatClock(a.value)}"
+}
 
 /** The same under a bar, where only the last one has room for its unit. */
 fun formatMark(kind: Kind, value: Int, last: Boolean) = when {

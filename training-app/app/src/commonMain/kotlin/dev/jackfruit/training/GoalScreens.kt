@@ -142,6 +142,8 @@ fun GoalsScreen(state: AppState, navigation: @Composable () -> Unit) {
                 Text("Show where my plans lead", Modifier.weight(1f), style = type.bodyLarge)
                 Switch(state.goals.showPlans, null)
             }
+            if (state.goals.milestones.isNotEmpty()) Heading("On the way")
+            state.goals.milestones.forEach { MilestoneRow(state, it) }
             val (needed, others) = all.partition { race == null || it.need != null }
             Group.entries.forEach { group ->
                 val bars = needed.filter { it.track.kind.group == group }
@@ -152,6 +154,32 @@ fun GoalsScreen(state: AppState, navigation: @Composable () -> Unit) {
             others.forEach { BarRow(state, it) }
             TextButton({ state.open(Screen.AddAchievement(null)) }, Modifier.padding(top = 12.dp)) { Text("Add an achievement") }
         }
+    }
+}
+
+@Composable
+private fun MilestoneRow(state: AppState, milestone: Milestone) {
+    val (what, date) = milestone
+    val reached = bar(what.track, state.goals, state.activities).date(what.value)
+    val days = state.today.daysUntil(date)
+    Row(
+        Modifier.fillMaxWidth().clickable(onClickLabel = "See every step") { state.open(Screen.Category(what.track)) }.padding(vertical = 10.dp),
+        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(describe(what), style = type.bodyLarge)
+            Quiet(
+                "${date.dayName()} ${date.long()}" + when {
+                    reached != null || days < 0 -> ""
+                    days == 0 -> ", today"
+                    days == 1 -> ", tomorrow"
+                    days < 14 -> ", $days days to go"
+                    else -> ", ${days / 7} weeks to go"
+                },
+            )
+        }
+        if (reached != null) Text("Done ${reached.short()}", style = type.labelLarge, color = colors.primary)
+        else if (days < 0) Quiet("Not reached yet")
     }
 }
 
@@ -224,7 +252,7 @@ fun CategoryScreen(state: AppState, track: Track) {
     val ahead = bar.steps.filterNot { bar.done(it) }.let { all ->
         val need = bar.need?.let(all::indexOf) ?: -1
         // Everything up to the goal, and always anything the user added.
-        all.filterIndexed { i, step -> i < 3 || i <= need || state.goals.added.any { it.track == track && it.value == step } }
+        all.filterIndexed { i, step -> i < 3 || i <= need || (state.goals.added + state.goals.milestones.map { it.what }).any { it.track == track && it.value == step } }
     }
     SubScreen(state, track.label) { modifier ->
         Column(modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
@@ -243,7 +271,8 @@ fun CategoryScreen(state: AppState, track: Track) {
                         Text(formatStep(kind, step), style = type.titleMedium, fontWeight = if (step == bar.need || step == bar.next) FontWeight.Bold else null)
                         val gap = now?.let { formatGap(kind, it, step) }
                         val planned = bar.plannedDate(step)?.let { "planned for ${it.short()}" }
-                        listOfNotNull(gap, planned).takeIf { it.isNotEmpty() }?.let { Quiet(it.joinToString(" · ").replaceFirstChar { c -> c.uppercase() }) }
+                        val by = state.goals.milestones.firstOrNull { it.what == Achievement(track, step) }?.let { "aim for ${it.date.short()}" }
+                        listOfNotNull(gap, by ?: planned).takeIf { it.isNotEmpty() }?.let { Quiet(it.joinToString(" · ").replaceFirstChar { c -> c.uppercase() }) }
                     }
                     val note = listOfNotNull("Next".takeIf { step == bar.next }, "Goal".takeIf { step == bar.need }).joinToString(" · ")
                     if (note.isNotEmpty()) Text(note, style = type.labelLarge, color = colors.primary)

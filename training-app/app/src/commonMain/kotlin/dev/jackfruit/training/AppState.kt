@@ -85,7 +85,7 @@ class AppState(
     }
 
     /** The sessions still to come, as if they were done. The ones after the goal's race do not help it. */
-    val planned get() = asDone(scheduled(), activities, today, goals.race?.date)
+    val planned get() = asDone(scheduled(), activities, today, goals.race?.date, goals.milestones)
 
     /** The goal being set. Kept here so that it survives turning the phone. */
     var goalDraft by mutableStateOf<GoalDraft?>(null)
@@ -123,10 +123,11 @@ class AppState(
         if (reply is Reply.Ready) open(Screen.Preview(reply.plan))
     }
 
-    fun use(new: NewPlan, withGoal: Boolean) {
+    /** [withGoals] also takes over the goal, what it needs and the milestones. */
+    fun use(new: NewPlan, withGoals: Boolean) {
         undo = Undo(today, plans.toList(), goals)
-        setPlans(withReview(plans, new, newId(), now().second))
-        if (withGoal && new.goal != null) goals = goals.with(new.goal)
+        setPlans(withReview(plans, new, newId(), now().second, easyPace(activities, today)))
+        if (withGoals) goals = goals.with(new)
         save()
         showWeek(new.sessions.first().date.monday())
     }
@@ -160,6 +161,7 @@ class AppState(
         fun dates(all: List<Activity>) = all.filter { sportOf(it) == Sport.Strength }.map { it.start.date }.sorted().joinToString().ifEmpty { "none" }
         val bar = bar(usualStrength, goals, activities, planned)
         return "Goal: ${goals.race?.let { "${goalTitle(it)} on ${it.date}" } ?: "none"} | Show plans: ${goals.showPlans}\n" +
+            "Milestones: ${goals.milestones.joinToString { "${describe(it.what)} by ${it.date}" }.ifEmpty { "none" }}\n" +
             "Strength done: ${dates(activities)}\nStrength planned: ${dates(planned)}\n" +
             "Strength weeks: ${bar.best ?: 0} done, ${bar.plan.lastOrNull()?.value ?: 0} planned, ${bar.need ?: 0} needed"
     }

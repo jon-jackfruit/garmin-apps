@@ -120,18 +120,20 @@ private fun BottomButton(content: @Composable () -> Unit) =
 
 @Composable
 fun NewPlanScreen(state: AppState, new: NewPlan) {
+    val pace = remember { easyPace(state.activities, state.today) }
     val gone = remember { replaced(state.plans, new) }
-    val plan = remember { new.toPlan(0, 0) }
-    val weeks = remember { weeklyMinutes(state.plans, plan, withReview(state.plans, new, 0, 0)) }
+    val plan = remember { new.toPlan(0, 0, pace) }
+    val weeks = remember { weeklyMinutes(state.plans, plan, withReview(state.plans, new, 0, 0, pace)) }
     val avoid = remember { toAvoid(new, state.profile) }
-    val changesGoal = remember { state.goals.changesTo(new.goal) }
-    var useGoal by rememberSaveable { mutableStateOf(false) }
+    val goals = remember { state.goals.with(new) }
+    val changesGoals = remember { goals != state.goals }
+    var useGoals by rememberSaveable { mutableStateOf(true) }
     var open by remember { mutableStateOf<Int?>(null) }
     SubScreen(
         state, "The new plan",
         bottomBar = {
             BottomButton {
-                Button({ state.use(new, useGoal) }, Modifier.fillMaxWidth()) { Text(if (useGoal) "Use this plan and goal" else "Use this plan") }
+                Button({ state.use(new, changesGoals && useGoals) }, Modifier.fillMaxWidth()) { Text(if (changesGoals && useGoals) "Use this plan and goals" else "Use this plan") }
             }
         },
     ) { modifier ->
@@ -152,16 +154,27 @@ fun NewPlanScreen(state: AppState, new: NewPlan) {
                     )
                 }
             }
-            if (changesGoal) item {
-                val goal = new.goal!!
+            if (changesGoals) item {
+                val race = goals.race
+                val old = state.goals.race
                 OutlinedCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                    Row(Modifier.toggleable(useGoal, role = Role.Switch) { useGoal = it }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                            Text("Change my goal too", style = type.titleMedium)
-                            Text(title(goal.metres, goal.seconds, goal.date), style = type.bodyLarge)
-                            Quiet(state.goals.race?.let { "Now: ${title(it.metres, it.seconds, it.date)}" } ?: "You have no goal set now.")
+                    Row(Modifier.toggleable(useGoals, role = Role.Switch) { useGoals = it }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f).padding(end = 12.dp), Arrangement.spacedBy(4.dp)) {
+                            Text("Update my goals too", style = type.titleMedium)
+                            if (race != null && state.goals.changesTo(new.goal)) {
+                                Text(title(race.metres, race.seconds, race.date), style = type.bodyLarge)
+                                Quiet(old?.let { "Now: ${title(it.metres, it.seconds, it.date)}" } ?: "You have no goal set now.")
+                            }
+                            if (goals.milestones != state.goals.milestones) {
+                                Quiet("Milestones on the way")
+                                goals.milestones.filter { it.date >= new.start }.forEach { Text("${describe(it.what)}, ${it.date.short()}", style = type.bodyLarge) }
+                            }
+                            if (race != null && race.needs != old?.needs) {
+                                Quiet("What the goal needs")
+                                race.needs.forEach { Text(describe(it), style = type.bodyLarge) }
+                            }
                         }
-                        Switch(useGoal, null)
+                        Switch(useGoals, null)
                     }
                 }
             }

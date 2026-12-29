@@ -18,6 +18,8 @@ private const val REPLY = """Great, here is the plan we agreed:
 {
   "format": "training-plan-v1", "name": "Marathon base", "summary": "Two steady weeks with one tempo run each, then back to longer runs.",
   "startDate": "2027-04-19", "goal": {"race": "Marathon", "time": "3:10:00", "date": "2027-10-10"},
+  "aims": [{"what": "Fastest half marathon", "time": "1:30:00"}, {"what": "Longest run", "km": 32}, {"what": "Strength", "perWeek": 2, "weeks": 6}],
+  "milestones": [{"what": "Fastest 5K", "time": "19:30", "date": "2027-04-27"}, {"what": "Longest run", "km": 34, "date": "2027-08-29"}],
   "sessions": [
     {"id": "easy", "name": "Easy run 50 min", "sport": "Running", "note": "You should be able to talk.", "steps": [{"type": "work", "minutes": 50, "zone": 2}]},
     {"id": "tempo", "name": "Tempo 3x10 min", "sport": "Running", "steps": [

@@ -9,7 +9,7 @@ enum class Goal(val label: String) { Distance("Distance"), Time("Time"), Hours("
 /**
  * What a plan is built from. The units of [current] and [target] depend on [goal]:
  * Distance is the longest session in metres, Time is seconds over [raceMetres], Hours is minutes a week.
- * [days] are weekdays, with Monday as 1.
+ * [days] are weekdays, with Monday as 1. [easyPace] is the usual easy run in seconds per kilometre, if known.
  */
 @Serializable
 data class PlanSpec(
@@ -21,6 +21,7 @@ data class PlanSpec(
     val weeks: Int,
     val days: Set<Int>,
     val raceMetres: Int = 0,
+    val easyPace: Int? = null,
 )
 
 enum class Phase { WarmUp, Work, Rest, CoolDown }

@@ -170,8 +170,10 @@ tap "See the goal"; shot demo-goal-after
 
 # A reply from a chat, used and then undone. The demo starts with it on the clipboard.
 tap "Calendar"; tap "More"; tap "Review with an AI chat"; tap "Paste the reply"; shot demo-new-plan
-tap "Tempo 3x10 min"; tap "Change my goal too"; shot demo-new-plan-open
-tap "Use this plan and goal"; shot demo-plan-used
+adb shell input swipe 500 1500 500 900; sleep 2
+tap "Tempo 3x10 min"; shot demo-new-plan-open
+tap "Use this plan and goals"; shot demo-plan-used
+tap "Goals"; shot demo-milestones; tap "5K in under 19:30"; shot demo-milestone-step; tap "Back"; tap "Calendar"
 tap "More"; tap "My plans"; shot demo-plans; tap "Back"
 tap "More"; tap "Review with an AI chat"
 adb shell input swipe 500 1800 500 500; sleep 2

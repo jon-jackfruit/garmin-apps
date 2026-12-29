@@ -286,7 +286,7 @@ private fun strengthWeek(spec: PlanSpec, week: Int, days: Int): List<Session> {
 internal fun totals(items: List<Item>, sport: Sport, spec: PlanSpec): Pair<Double, Double> {
     val easySpeed = when {
         spec.goal == Goal.Time && spec.sport == sport -> spec.raceMetres / spec.current.toDouble() * 0.8
-        sport == Sport.Run -> 1000.0 / (6.5 * 60)
+        sport == Sport.Run -> 1000.0 / (spec.easyPace ?: 390)
         else -> 22 / 3.6
     }
     var metres = 0.0

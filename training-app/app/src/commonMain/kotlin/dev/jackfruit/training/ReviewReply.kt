@@ -23,8 +23,15 @@ data class NewGoal(val metres: Int, val seconds: Int, val date: LocalDate)
 
 data class NewSession(val date: LocalDate, val name: String, val sport: Sport, val items: List<Item>, val note: String?)
 
-/** A plan from a chat. It covers everything from [start] on, which is never before today. [late] counts sessions left out because their day has passed. */
-data class NewPlan(val name: String, val summary: String?, val start: LocalDate, val goal: NewGoal?, val sessions: List<NewSession>, val late: Int = 0)
+/**
+ * A plan from a chat. It covers everything from [start] on, which is never before today.
+ * [goal], [aims] (what the goal needs) and [milestones] are null when they should stay as they are.
+ * [late] counts sessions left out because their day has passed.
+ */
+data class NewPlan(
+    val name: String, val summary: String?, val start: LocalDate, val goal: NewGoal?, val sessions: List<NewSession>, val late: Int = 0,
+    val aims: List<Achievement>? = null, val milestones: List<Milestone>? = null,
+)
 
 sealed interface Reply {
     class Ready(val plan: NewPlan) : Reply
@@ -138,10 +145,17 @@ private class Reader(private val problems: MutableList<String>, private val toda
     private fun plain(n: Double) = if (n % 1 == 0.0) "${n.toInt()}" else "$n"
 
     fun plan(o: JsonObject): NewPlan? {
-        val f = Fields("The plan", o, "format", "name", "summary", "startDate", "goal", "sessions", "calendar")
+        val f = Fields("The plan", o, "format", "name", "summary", "startDate", "goal", "aims", "milestones", "sessions", "calendar")
         val name = f.needText("name")
         val start = f.date("startDate")
         val goal = if (f.has("goal")) (o["goal"] as? JsonObject)?.let(::goal) ?: null.also { if (o["goal"] !is JsonObject) problem("\"goal\" must be an object, or left out.") } else null
+
+        val aims = if (f.has("aims")) f.list("aims").mapIndexedNotNull { i, line -> achievement(line, "Aim ${i + 1}")?.first } else null
+        aims?.groupBy { it.track.kind }?.filter { it.value.size > 1 }?.keys?.forEach { problem("There is more than one aim for \"${it.label}\".") }
+        if (goal != null) aims?.filter { it.track.kind.metres >= goal.metres }?.forEach { problem("The aim \"${it.track.kind.label}\" must be for a distance shorter than the race.") }
+        val milestones = if (f.has("milestones")) f.list("milestones").mapIndexedNotNull { i, line ->
+            achievement(line, "Milestone ${i + 1}", dated = true)?.let { (what, date) -> date?.let { Milestone(what, it) } }
+        } else null
 
         val sessions = mutableMapOf<String, NewSession?>()
         f.list("sessions").forEachIndexed { i, element ->
@@ -167,7 +181,7 @@ private class Reader(private val problems: MutableList<String>, private val toda
             problem("Every session is in the past. Today is $today.")
             return null
         }
-        return NewPlan(name.take(60), f.text("summary"), maxOf(start, today), goal, coming, late.size)
+        return NewPlan(name.take(60), f.text("summary"), maxOf(start, today), goal, coming, late.size, aims, milestones)
     }
 
     private fun goal(o: JsonObject): NewGoal? {
@@ -181,6 +195,31 @@ private class Reader(private val problems: MutableList<String>, private val toda
         if (seconds !in raceRange(metres)) problem("The goal: ${formatClock(seconds)} is not a likely time for a ${raceTitle(metres)}. Use \"mm:ss\" or \"h:mm:ss\".")
         if (date < today) problem("The goal: $date is in the past.")
         return NewGoal(metres, seconds, date)
+    }
+
+    private fun achievement(element: JsonElement, where: String, dated: Boolean = false): Pair<Achievement, LocalDate?>? {
+        val o = element as? JsonObject ?: return null.also { problem("$where must be an object.") }
+        val known = listOf("what", "time", "km", "hours", "perWeek", "weeks") + if (dated) listOf("date") else emptyList()
+        val f = Fields(where, o, *known.toTypedArray())
+        val date = if (dated) f.date("date") else null
+        val what = f.needText("what") ?: return null
+        val kind = Kind.entries.firstOrNull { it.label.equals(what, ignoreCase = true) || it.label.removePrefix("Fastest ").equals(what, ignoreCase = true) }
+        if (kind == null) {
+            problem("$where: \"what\" must be one of ${Kind.entries.joinToString { "\"${it.label}\"" }}, not \"$what\".")
+            return null
+        }
+        fun need(key: String): Double? = if (f.has(key)) f.number(key, 0.0..1_000.0) else null.also { problem("$where needs \"$key\".") }
+        val value = when {
+            kind.timed -> f.clock("time")
+            kind == Kind.WeekHours -> need("hours")?.let { (it * 60).roundToInt() }
+            kind == Kind.Strength -> need("weeks")?.roundToInt()
+            else -> need("km")?.let { (it * 1_000).roundToInt() }
+        } ?: return null
+        val perWeek = if (kind == Kind.Strength) need("perWeek")?.roundToInt() ?: return null else 0
+        if (kind == Kind.Strength && perWeek !in 1..7) problem("$where: \"perWeek\" must be from 1 to 7.")
+        val range = valueRange(kind)
+        if (value !in range) problem("$where: the value for \"${kind.label}\" must be from ${formatBest(kind, range.first)} to ${formatBest(kind, range.last)}.")
+        return Achievement(Track(kind, perWeek), value) to date
     }
 
     private fun session(element: JsonElement, number: Int): Pair<String, NewSession?>? {
@@ -274,7 +313,7 @@ fun replaced(plans: List<Plan>, new: NewPlan): List<Scheduled> =
     plans.flatMap { plan -> plan.workouts.map { Scheduled(plan, it) } }.filter { it.date >= new.start }
 
 /** Keeps what was before the new plan, and puts the new one after it. */
-fun withReview(plans: List<Plan>, new: NewPlan, id: Long, created: Long): List<Plan> {
+fun withReview(plans: List<Plan>, new: NewPlan, id: Long, created: Long, easyPace: Int? = null): List<Plan> {
     val kept = plans.mapNotNull { plan ->
         val gone = plan.workouts.filter { plan.date(it) >= new.start }
         val left = plan.without(*gone.toTypedArray())
@@ -288,15 +327,21 @@ fun withReview(plans: List<Plan>, new: NewPlan, id: Long, created: Long): List<P
             )
         }
     }
-    return kept + new.toPlan(id, created)
+    return kept + new.toPlan(id, created, easyPace)
 }
 
-fun NewPlan.toPlan(id: Long, created: Long): Plan {
+/** Seconds per kilometre over the runs of the last weeks, to estimate how far a run by time goes. Null without any. */
+fun easyPace(activities: List<Activity>, today: LocalDate): Int? {
+    val runs = activities.filter { sportOf(it) == Sport.Run && it.start.date >= reviewStart(today) && (it.metres ?: 0.0) >= 1_000 && it.seconds != null }
+    return if (runs.isEmpty()) null else (runs.sumOf { it.seconds!! } / runs.sumOf { it.metres!! } * 1_000).roundToInt().coerceIn(210, 900)
+}
+
+fun NewPlan.toPlan(id: Long, created: Long, easyPace: Int? = null): Plan {
     val monday = sessions.minOf { it.date }.monday()
     val weeks = monday.daysUntil(sessions.maxOf { it.date }) / 7 + 1
     // The totals are estimated the same way as in a plan for more hours.
     val sport = sessions.groupingBy { it.sport }.eachCount().maxBy { it.value }.key
-    val spec = PlanSpec(name, sport, Goal.Hours, 0, 0, weeks, sessions.map { it.date.dayOfWeek.isoDayNumber }.toSet())
+    val spec = PlanSpec(name, sport, Goal.Hours, 0, 0, weeks, sessions.map { it.date.dayOfWeek.isoDayNumber }.toSet(), easyPace = easyPace)
     val workouts = sessions.sortedBy { it.date }.mapIndexed { i, s ->
         val (metres, seconds) = totals(s.items, s.sport, spec)
         Workout(i, monday.daysUntil(s.date) / 7, s.date.dayOfWeek.isoDayNumber, s.name, s.sport, s.items, (seconds / 60).roundToInt(), metres.roundToInt(), s.note)
@@ -311,8 +356,16 @@ fun Goals.with(new: NewGoal): Goals {
     return copy(race = draft.goal)
 }
 
-/** Whether [new] is different from the goal now. */
 fun Goals.changesTo(new: NewGoal?) = new != null && race?.let { NewGoal(it.metres, it.seconds, it.date) } != new
+
+/** The goal, what it needs and the milestones from [new]. Milestones from before the new plan stay. */
+fun Goals.with(new: NewPlan): Goals {
+    val goals = if (new.goal != null && changesTo(new.goal)) with(new.goal) else this
+    val aims = new.aims?.sortedWith(compareBy({ it.track.kind }, { it.track.perWeek }))
+    val race = goals.race?.let { if (aims == null || aims.toSet() == it.needs.toSet()) it else it.copy(needs = aims) }
+    val milestones = new.milestones?.let { coming -> (milestones.filter { it.date < new.start } + coming).distinct().sortedBy { it.date } }
+    return goals.copy(race = race, milestones = milestones ?: goals.milestones)
+}
 
 /** Exercises in the plan that use a movement the user wants to avoid. */
 fun toAvoid(new: NewPlan, profile: Profile): List<Exercise> = new.sessions
