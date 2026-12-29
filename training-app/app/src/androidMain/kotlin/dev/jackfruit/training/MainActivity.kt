@@ -54,7 +54,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val plans = state.plans.joinToString { "${it.spec.name} (${it.spec.weeks} weeks from ${it.start})" }
         return "Training app report ${LocalDate.now()}\n" +
             "App $version | ${Build.MANUFACTURER} ${Build.MODEL} | Android ${Build.VERSION.RELEASE}\n" +
-            "Plans: ${plans.ifEmpty { "none" }} | Activities: ${state.activities.size}\n\n${log.text()}"
+            "Plans: ${plans.ifEmpty { "none" }} | Activities: ${state.activities.size}\n${state.goalReport()}\n\n${log.text()}"
     }
 }
 

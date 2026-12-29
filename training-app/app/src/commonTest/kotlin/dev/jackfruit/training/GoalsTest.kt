@@ -208,6 +208,26 @@ class GoalsTest {
         assertTrue(bar(Track(Kind.LongestRun), Goals(), listOf(activity(-3, km = 12.0)), planned(spec)).plan.isEmpty())
     }
 
+    @Test fun strengthAddedToARunningPlanCounts() {
+        val start = LocalDate(2026, 12, 28)
+        val today = LocalDate(2026, 12, 29)
+        val spec = standardPlans.first { it.name == "More running" }.copy(target = 150, weeks = 4)
+        val strength = templates.first { it.name == "Strength for runners" }
+        val plan = listOf(today, LocalDate(2027, 1, 1)).fold(Plan(1, 0, spec, start, buildWorkouts(spec))) { p, date ->
+            p.with(draft(p, date, strength).copy(weekly = true)).first
+        }
+        val goals = Goals(RaceGoal(HALF_METRES, 7200, LocalDate(2027, 4, 25), suggestedNeeds(HALF_METRES, 7200)))
+        val sessions = plan.workouts.map { Scheduled(plan, it) }
+        val doneToday = Activity("s", "s", LocalDateTime(2026, 12, 29, 12, 0), "STRENGTH_TRAINING", seconds = 2700.0)
+        // The same whether or not today's session is done.
+        listOf(emptyList(), listOf(doneToday)).forEach { done ->
+            val b = bar(usualStrength, goals, done, asDone(sessions, done, today, goals.race!!.date))
+            assertEquals(Record(LocalDate(2027, 1, 22), 4), b.plan.last())
+            assertEquals(listOf(1f, 1f), b.plannedFill())
+        }
+        assertEquals("This week: 1 of 2 done", strengthThisWeek(usualStrength, listOf(doneToday), today))
+    }
+
     @Test fun onlyATimedPlanAimsForATime() {
         val b = bar(Track(Kind.Fastest5K), Goals(), emptyList(), planned(standardPlans.first { it.name == "Faster 5K" }))
         assertEquals(listOf(26 * 60 + 30), b.plan.map { it.value })

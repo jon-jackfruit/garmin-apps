@@ -103,6 +103,15 @@ class AppState(
     var moved by mutableStateOf<List<Moved>>(emptyList())
         private set
 
+    /** For bug reports: what the goal page has to go on. */
+    fun goalReport(): String {
+        fun dates(all: List<Activity>) = all.filter { sportOf(it) == Sport.Strength }.map { it.start.date }.sorted().joinToString().ifEmpty { "none" }
+        val bar = bar(usualStrength, goals, activities, planned)
+        return "Goal: ${goals.race?.let { "${goalTitle(it)} on ${it.date}" } ?: "none"} | Show plans: ${goals.showPlans}\n" +
+            "Strength done: ${dates(activities)}\nStrength planned: ${dates(planned)}\n" +
+            "Strength weeks: ${bar.best ?: 0} done, ${bar.plan.lastOrNull()?.value ?: 0} planned, ${bar.need ?: 0} needed"
+    }
+
     val today get() = now().first
     var tab by mutableStateOf(Tab.Calendar)
     var weekStart by mutableStateOf(today.monday())

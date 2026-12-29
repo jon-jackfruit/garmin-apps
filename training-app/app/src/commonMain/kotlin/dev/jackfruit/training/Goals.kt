@@ -120,6 +120,12 @@ fun weeksInARow(track: Track, activities: List<Activity>, today: LocalDate): Int
     streaks(track.perWeek, activities.sortedBy { it.start }).lastOrNull()
         ?.takeIf { it.monday >= today.monday().minus(7, DateTimeUnit.DAY) }?.weeks ?: 0
 
+/** Such as "This week: 1 of 2 done". A week only counts once it has enough sessions, so this shows the ones on the way. */
+fun strengthThisWeek(track: Track, activities: List<Activity>, today: LocalDate): String {
+    val done = activities.count { sportOf(it) == Sport.Strength && it.start.date.monday() == today.monday() }
+    return "This week: ${minOf(done, track.perWeek)} of ${track.perWeek} done"
+}
+
 // --- Bars ---
 
 /**

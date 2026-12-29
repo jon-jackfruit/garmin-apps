@@ -202,6 +202,7 @@ private fun BarRow(state: AppState, bar: GoalBar) = Column(
     TitleRow(bar.track.label, bestText(bar))
     StepsBar(bar)
     StepLabels(bar)
+    if (bar.track.kind == Kind.Strength) Quiet(strengthThisWeek(bar.track, state.activities, state.today))
     planText(bar)?.let { Quiet(it) }
 }
 
@@ -232,6 +233,7 @@ fun CategoryScreen(state: AppState, track: Track) {
                 bar.marks.lastOrNull()?.let { "Your best, ${it.date.long()}" } ?: "It fills in when you update from your watch.",
                 style = type.bodyLarge, color = colors.onSurfaceVariant,
             )
+            if (kind == Kind.Strength) Quiet(strengthThisWeek(track, state.activities, state.today), Modifier.padding(top = 4.dp))
             planText(bar)?.let { Quiet(it, Modifier.padding(top = 4.dp)) }
             if (kind == Kind.Strength && now != bar.best) Quiet(if (now == 0) "Not on a run of weeks at the moment" else "${formatBest(kind, now ?: 0)} in a row at the moment", Modifier.padding(top = 4.dp))
             Spacer(Modifier.height(16.dp))
