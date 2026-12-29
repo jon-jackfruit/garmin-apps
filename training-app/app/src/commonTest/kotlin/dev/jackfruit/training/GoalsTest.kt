@@ -7,6 +7,8 @@ import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.plus
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -23,113 +25,99 @@ class GoalsTest {
 
     @Test fun weeklyTotalsAddUpWithinAWeekOnly() {
         val done = listOf(activity(0), activity(5, km = 12.0), activity(7, km = 5.0), activity(1, "CYCLING", 40.0, 90))
-        assertEquals(listOf(Record(day(0), 10_000), Record(day(5), 22_000)), marks(Track(Kind.WeekDistance), done))
-        assertEquals(210, marks(Track(Kind.WeekHours), done).last().value) // cycling counts towards hours
-        assertEquals(12_000, marks(Track(Kind.LongestRun), done).last().value)
+        assertEquals(listOf(Record(day(0), 10_000), Record(day(5), 22_000)), marks(Kind.WeekDistance, done))
+        assertEquals(210, marks(Kind.WeekHours, done).last().value) // cycling counts towards hours
+        assertEquals(12_000, marks(Kind.LongestRun, done).last().value)
     }
 
-    @Test fun strengthWeeksStartAgainAfterAGap() {
-        val done = strength(0, 2, 7, 9, 10, 14, 21, 23) // two sessions, three, one, two
-        assertEquals(listOf(Record(day(2), 1), Record(day(9), 2)), marks(usualStrength, done))
-        assertEquals(1, weeksInARow(usualStrength, done, day(24)))
-        assertEquals(1, weeksInARow(usualStrength, done, day(30)))  // there is still time this week
-        assertEquals(0, weeksInARow(usualStrength, done, day(35)))
-        assertEquals(4, marks(Track(Kind.Strength, 1), done).last().value)
+    private fun plan(spec: PlanSpec, id: Long = 1, start: LocalDate = monday) = Plan(id, 0, spec, start, buildWorkouts(spec))
+    private fun spec(name: String) = standardPlans.first { it.name == name }
+
+    @Test fun stepsAreTheWeeksThatGoFurther() {
+        val course = course(listOf(plan(spec("5K to 10K"))), null, emptyList(), monday)!!
+        val long = steps(Kind.LongestRun, course.sessions)
+        assertEquals(long.map { it.value }.distinct().sorted(), long.map { it.value })
+        assertEquals(Record(day(69), 10_000), long.last()) // the last Sunday
+        assertTrue(long.none { it.date.monday() == day(21) }) // the fourth week is lighter
+        assertEquals(emptyList(), steps(Kind.Fastest10K, course.sessions))
     }
 
-    @Test fun theTimelineFillsUpToToday() {
-        fun milestone(km: Int, n: Int) = Milestone(Achievement(Track(Kind.LongestRun), km * 1000), day(n))
-        val goals = Goals(RaceGoal(HALF_METRES, 7800, day(100), emptyList()), milestones = listOf(milestone(8, 40), milestone(12, 41)))
-        val spec = standardPlans.first()
-        val running = Plan(1, 0, spec, monday, buildWorkouts(spec))
-        val before = running.copy(id = 2, start = day(-70))
-        val old = running.copy(id = 3, start = day(-300))
-        assertEquals(day(-70), timeline(goals, emptyList(), listOf(old, running, before), day(20))!!.start)
-        val line = timeline(goals, listOf(activity(3, km = 9.0)), listOf(running), day(20))!!
-        assertEquals(listOf(true, false, false), line.points.map { it.done })
-        assertEquals(1, line.next)
-        val places = line.places(0.15f)
-        assertTrue(places.zipWithNext().all { (a, b) -> b - a > 0.149f } && places.last() == 1f, "$places")
-        assertEquals(places[0] / 2, line.filled(day(20), places), 0.001f)
-        assertEquals(places[1], line.filled(day(41), places), 0.001f)
-        assertEquals(1f, line.filled(day(200), places))
-        assertNull(timeline(Goals(), emptyList(), listOf(running), day(20)))
-    }
-
-    @Test fun milestonesCanBeAddedMovedAndRemoved() {
-        val long = Milestone(Achievement(Track(Kind.LongestRun), 12_000), day(30))
-        val trial = Milestone(Achievement(Track(Kind.Fastest10K), 3_900), day(40))
-        val both = Goals().replacing(null, trial).replacing(null, long)
-        assertEquals(listOf(long, trial), both.milestones)
-        val moved = long.copy(date = day(50))
-        assertEquals(listOf(trial, moved), both.replacing(long, moved).milestones)
-        assertEquals(listOf(trial), both.replacing(long, null).milestones)
+    @Test fun stepsCountWhatWasDoneSinceThePlanBegan() {
+        val plans = listOf(plan(spec("5K to 10K")))
+        val before = activity(-20, km = 15.0)
+        val first = steps(Kind.LongestRun, course(plans, null, emptyList(), monday)!!.sessions).first().value
+        val done = listOf(before, activity(5, km = first * 0.96 / 1000)) // a little short is fine
+        val bar = bars(course(plans, null, done, day(8)), done).first { it.kind == Kind.LongestRun }
+        assertEquals(15_000, bar.best!!.value)
+        assertEquals(day(5), bar.date(bar.steps[0]))
+        assertEquals(bar.steps[1], bar.next)
     }
 
     @Test fun aTimeHasToBeUnderTheStep() {
-        val exactly = bar(Track(Kind.Fastest5K), Goals(), listOf(ran(5_000, 1500)))
-        assertEquals(1500, exactly.next)
-        assertEquals("1 s to go", formatGap(Kind.Fastest5K, 1500, 1500))
-        assertEquals(1440, bar(Track(Kind.Fastest5K), Goals(), listOf(ran(5_000, 1499))).next)
+        assertTrue(Kind.Fastest5K.meets(1499, 1500) && !Kind.Fastest5K.meets(1500, 1500))
+        assertTrue(Kind.LongestRun.meets(9_500, 10_000) && !Kind.LongestRun.meets(9_499, 10_000))
+        assertTrue(!Kind.Strength.meets(39, 40))
     }
 
-    @Test fun barsStopAtTheGoalAndStayFull() {
-        val race = RaceGoal(MARATHON_METRES, 3 * 3600, day(200), suggestedNeeds(MARATHON_METRES, 3 * 3600))
-        val goals = Goals(race)
-        val tenK = bar(Track(Kind.Fastest10K), goals, listOf(ran(10_000, 41 * 60 + 35)))
-        assertEquals(listOf(44, 42, 41, 40, 39).map { it * 60 }, tenK.shown)
-        assertEquals(listOf(1f, 1f), tenK.fill().take(2))
-        assertEquals(25 / 60f, tenK.fill()[2], 0.01f)
-        assertEquals(listOf(0f, 0f), tenK.fill().takeLast(2))
-        val strong = bar(usualStrength, goals, strength(0, 2, 7, 9, 14, 16, 21, 23, 28, 30, 35, 37))
-        assertTrue(strong.inPlace)
-        assertEquals(listOf(2, 4) to listOf(1f, 1f), strong.shown to strong.fill())
+    @Test fun strengthCountsSessionsAcrossMissedWeeks() {
+        val running = plan(spec("5K to 10K"))
+        val plans = listOf(running.with(draft(running, day(1), templates.first { it.name == "Strength for runners" }).copy(weekly = true)).first)
+        val done = strength(-7, 1, 15)
+        val bar = bars(course(plans, null, done, day(16)), done).first { it.kind == Kind.Strength }
+        assertEquals(2, bar.best!!.value)
+        assertEquals((1..running.spec.weeks).toList(), bar.steps.map { it.value })
+        assertEquals(listOf(1, 2), bar.steps.filter(bar::done).map { it.value })
+        // Without a plan there is nothing to count from.
+        assertTrue(bars(null, done).none { it.kind == Kind.Strength })
     }
 
-    @Test fun longLaddersKeepTheNextFewAndTheGoal() {
-        val goals = Goals(RaceGoal(10_000, 2400, day(90), listOf(Achievement(Track(Kind.Fastest5K), 1140))))
-        val b = bar(Track(Kind.Fastest5K), goals, listOf(ran(5_000, 1790)))
-        assertEquals(listOf(2100, 1800, 1650, 1500, 1140), b.shown)
-        assertEquals(listOf(2400, 2100), bar(Track(Kind.Fastest5K), Goals(), emptyList()).shown)
+    @Test fun everyWeekHasOneMainThing() {
+        val goal = RaceGoal(10_000, 3_600, day(80))
+        val base = plan(spec("5K to 10K"))
+        val trial = Template("Time trial", "", Sport.Run, listOf(Step(Phase.Work, Length.Metres(5_000))))
+        val plans = listOf(base.with(draft(base, day(16), trial).copy(aim = Aim(5_000, 1_800))).first)
+        val done = listOf(activity(16, km = 5.0, fastest = mapOf(5_000 to 1_790)))
+        val weeks = weeks(course(plans, goal, done, day(17))!!)
+        assertEquals((0 until base.spec.weeks).map { day(it * 7) } + day(77), weeks.map { it.monday })
+        assertEquals(Kind.LongestRun, weeks[0].kind)
+        assertEquals("5K in under 30:00" to day(16), describe(weeks[2]) to weeks[2].doneOn)
+        assertTrue(weeks[3].lighter)
+        assertTrue(weeks.last().race && weeks.last().goal == Record(day(80), 3_600))
+        // Sessions after the race are not on the way to it.
+        assertEquals(5, weeks(course(plans, goal.copy(date = day(30)), done, day(17))!!).size)
     }
 
-    @Test fun everyBarFillsInOrder() {
-        val values = Kind.entries.associateWith { k -> k.ladder.flatMap { listOf(it - 1, it, it + 1) } }
-        listOf(null, 150, 180, 210, 240, 300).forEach { target ->
-            val goals = Goals(target?.let { RaceGoal(MARATHON_METRES, it * 60, day(9), suggestedNeeds(MARATHON_METRES, it * 60)) })
-            values.forEach { (kind, all) ->
-                val track = if (kind == Kind.Strength) usualStrength else Track(kind)
-                all.forEach { v ->
-                    val base = bar(track, goals, emptyList())
-                    val b = GoalBar(track, listOf(Record(monday, v)), base.steps, base.need)
-                    assertTrue(b.shown.size in 1..5 && b.shown.distinct().size == b.shown.size, "$kind $v $target: ${b.shown}")
-                    assertEquals(b.fill().sortedDescending(), b.fill(), "$kind $v $target")
-                    b.need?.let { assertEquals(it, b.shown.last()) }
-                }
-            }
-        }
+    @Test fun aCourseJoinsPlansThatFollowEachOther() {
+        val now = plan(spec("5K to 10K"))
+        val before = plan(spec("First 5K"), 2).let { it.copy(start = monday.plus(-7 * it.spec.weeks, DateTimeUnit.DAY)) }
+        val old = now.copy(id = 3, start = day(-400))
+        assertEquals(before.start, course(listOf(old, now, before), null, emptyList(), monday)!!.start)
+        assertEquals(monday, course(listOf(old, now), null, emptyList(), day(-3))!!.start) // about to begin
+        assertNull(course(listOf(old), null, emptyList(), monday))
+        assertNull(course(emptyList(), RaceGoal(5_000, 1_500, day(9)), emptyList(), monday))
+        // A race from before the plans is over.
+        assertNull(course(listOf(now), RaceGoal(5_000, 1_500, day(-9)), emptyList(), monday)!!.race)
     }
 
-    @Test fun needsForAThreeHourMarathon() {
-        val needs = suggestedNeeds(MARATHON_METRES, 3 * 3600).associate { it.track.kind to it.value }
-        assertEquals(19 * 60, needs[Kind.Fastest5K])
-        assertEquals(39 * 60, needs[Kind.Fastest10K])
-        assertEquals(86 * 60, needs[Kind.FastestHalf])
-        assertEquals(32_000 to 80_000, needs[Kind.LongestRun] to needs[Kind.WeekDistance])
-        assertEquals(4, needs[Kind.Strength])
+    @Test fun plansForATimeAimForItOnTheLastDay() {
+        assertEquals(listOf(Aim(5_000, 1_590)), plan(spec("Faster 5K")).workouts.mapNotNull { it.aim })
+        val half = spec("Faster 5K").copy(raceMetres = 21_100, current = 7_800, target = 7_200)
+        assertEquals(HALF_METRES, buildWorkouts(half).last().aim!!.metres)
     }
 
-    @Test fun editingAGoalKeepsWhatWasChanged() {
-        val start = GoalDraft(HALF_METRES, 6000, day(100))
-        val hours = Track(Kind.WeekHours)
-        val changed = start.copy(changed = mapOf(Track(Kind.LongestRun) to 21_000, hours to 360), off = setOf(usualStrength))
-        assertEquals(changed.goal, draft(changed.goal).goal)
-        assertEquals(changed.goal, draft(changed.goal).copy(seconds = 5400).copy(seconds = 6000).goal)
-        assertTrue(changed.goal.needs.none { it.track == usualStrength })
-        // A quicker target moves the suggestions but not what was picked by hand.
-        val faster = draft(changed.goal).copy(seconds = 5400).goal.needs.associate { it.track to it.value }
-        assertEquals(21_000, faster[Track(Kind.LongestRun)])
-        assertTrue(faster.getValue(Track(Kind.Fastest10K)) < changed.goal.needs.first { it.track.kind == Kind.Fastest10K }.value)
+    @Test fun whatAnOlderBuildSavedIsKept() {
+        val timed = plan(spec("Faster 5K")).let { p -> p.copy(workouts = p.workouts.map { it.copy(aim = null) }) }
+        val running = plan(spec("5K to 10K"), 2)
+        val day = running.date(running.workouts.first())
+        val old = """{"plans": ${Json.encodeToString(listOf(timed, running))}, "goals": {
+            "race": {"metres": 21098, "seconds": 7800, "date": "2027-06-06", "needs": [{"track": {"kind": "LongestRun"}, "value": 18000}]},
+            "added": [{"track": {"kind": "Strength", "perWeek": 2}, "value": 6}], "showPlans": false,
+            "milestones": [{"what": {"track": {"kind": "Fastest10K"}, "value": 3900}, "date": "$day"}, {"what": {"track": {"kind": "LongestRun"}, "value": 9000}, "date": "$day"}]}}"""
+        val json = Json { ignoreUnknownKeys = true }
+        val new = json.decodeFromString<Saved>(old).upgraded()
+        assertEquals(RaceGoal(HALF_METRES, 7_800, LocalDate(2027, 6, 6)), new.goal)
+        assertEquals(setOf(Aim(5_000, 1_590), Aim(10_000, 3_900)), new.plans.flatMap { p -> p.workouts.mapNotNull { it.aim } }.toSet())
+        assertEquals(new, json.decodeFromString<Saved>(json.encodeToString(new)).upgraded())
     }
 
     @Test fun startingTargetsAreSensible() = races.forEach { metres ->
@@ -139,21 +127,20 @@ class GoalsTest {
         assertTrue(target < equivalent(1500, 5_000, metres), "$metres: $target")
     }
 
-    @Test fun addedAndRemovedSteps() {
-        val track = Track(Kind.LongestRun)
-        val goals = Goals().adding(Achievement(track, 12_000)).removing(Achievement(track, 15_000))
-        assertEquals(listOf(10_000, 12_000, 20_000), bar(track, goals, emptyList()).steps.filter { it in 10_000..20_000 })
-        assertTrue(15_000 in bar(track, goals.adding(Achievement(track, 15_000)), emptyList()).steps)
-        assertTrue(12_000 !in bar(track, goals.removing(Achievement(track, 12_000)), emptyList()).steps)
-    }
-
     @Test fun onlyWhatImprovedMoves() {
         val before = listOf(activity(0, km = 21.0), activity(2, km = 9.0))
-        val moved = moved(Goals(), before, before + activity(7, km = 25.2, minutes = 130)).associateBy { it.bar.track.kind }
+        val after = before + activity(7, km = 25.2, minutes = 130)
+        val moved = moved(bars(null, before), bars(null, after)).associateBy { it.bar.kind }
         assertEquals(setOf(Kind.LongestRun, Kind.WeekHours), moved.keys) // the first week ran 30 km
-        assertEquals(21_000 to 25_000, moved.getValue(Kind.LongestRun).let { it.before to it.reached })
+        assertEquals(21_000, moved.getValue(Kind.LongestRun).before)
         assertEquals("4.2 km further", formatGain(Kind.LongestRun, 21_000, 25_200))
-        assertNull(moved.getValue(Kind.WeekHours).reached)
+        // A step in the plan counts even when it is no best.
+        val plans = listOf(plan(spec("5K to 10K")))
+        val long = activity(-9, km = 30.0, minutes = 200)
+        fun bars(all: List<Activity>) = bars(course(plans, null, all, day(8)), all)
+        val step = moved(bars(listOf(long)), bars(listOf(long, activity(5, km = 6.0, minutes = 40)))).first { it.bar.kind == Kind.LongestRun }
+        assertEquals(30_000, step.bar.best!!.value)
+        assertTrue(step.steps.isNotEmpty())
     }
 
     @Test fun fastestStretchIsFoundInsideARun() {
@@ -215,63 +202,18 @@ class GoalsTest {
         val further = activity(7, km = 15.5)
         val (state, _) = update(listOf(first), listOf(first, further))
         assertEquals(Screen.WhatMoved, state.screen)
-        assertEquals(15_000, state.moved.first { it.bar.track.kind == Kind.LongestRun }.reached)
+        assertEquals(15_500, state.moved.first { it.bar.kind == Kind.LongestRun }.bar.best!!.value)
         assertEquals(Screen.Home, update(listOf(first), listOf(first, activity(7, km = 2.0, minutes = 9))).first.screen)
         assertEquals(Screen.Home, update(emptyList(), listOf(first)).first.screen)
     }
 
-    private fun planned(spec: PlanSpec, until: LocalDate? = null) =
-        Plan(1, 0, spec, monday, buildWorkouts(spec)).let { plan -> asDone(plan.workouts.map { Scheduled(plan, it) }, emptyList(), monday, until) }
-
-    @Test fun plansShowWhereTheyLead() {
-        val spec = standardPlans.first { it.name == "5K to 10K" }
-        val done = listOf(activity(-3, km = 5.0))
-        val b = bar(Track(Kind.LongestRun), Goals(), done, planned(spec))
-        assertEquals(Record(day(69), 10_000), b.plan.last()) // the last Sunday
-        assertEquals(day(69), b.plannedDate(10_000))
-        assertEquals(5_000, b.best)
-        assertEquals(1f, b.plannedFill()[b.shown.indexOf(10_000)])
-        // A race before the end of the plan only gets the sessions up to then.
-        assertTrue(bar(Track(Kind.LongestRun), Goals(), done, planned(spec, day(30))).plan.last().value < 10_000)
-        // Nothing to show once more than that has been run.
-        assertTrue(bar(Track(Kind.LongestRun), Goals(), listOf(activity(-3, km = 12.0)), planned(spec)).plan.isEmpty())
-    }
-
-    @Test fun strengthAddedToARunningPlanCounts() {
-        val start = LocalDate(2026, 12, 28)
-        val today = LocalDate(2026, 12, 29)
-        val spec = standardPlans.first { it.name == "More running" }.copy(target = 150, weeks = 4)
-        val strength = templates.first { it.name == "Strength for runners" }
-        val plan = listOf(today, LocalDate(2027, 1, 1)).fold(Plan(1, 0, spec, start, buildWorkouts(spec))) { p, date ->
-            p.with(draft(p, date, strength).copy(weekly = true)).first
-        }
-        val goals = Goals(RaceGoal(HALF_METRES, 7200, LocalDate(2027, 4, 25), suggestedNeeds(HALF_METRES, 7200)))
-        val sessions = plan.workouts.map { Scheduled(plan, it) }
-        val doneToday = Activity("s", "s", LocalDateTime(2026, 12, 29, 12, 0), "STRENGTH_TRAINING", seconds = 2700.0)
-        // The same whether or not today's session is done.
-        listOf(emptyList(), listOf(doneToday)).forEach { done ->
-            val b = bar(usualStrength, goals, done, asDone(sessions, done, today, goals.race!!.date))
-            assertEquals(Record(LocalDate(2027, 1, 22), 4), b.plan.last())
-            assertEquals(listOf(1f, 1f), b.plannedFill())
-        }
-        assertEquals("This week: 1 of 2 done", strengthThisWeek(usualStrength, listOf(doneToday), today))
-    }
-
-    @Test fun onlyATimedPlanAimsForATime() {
-        val b = bar(Track(Kind.Fastest5K), Goals(), emptyList(), planned(standardPlans.first { it.name == "Faster 5K" }))
-        assertEquals(listOf(26 * 60 + 30), b.plan.map { it.value })
-        assertTrue(bar(Track(Kind.Fastest10K), Goals(), emptyList(), planned(standardPlans.first { it.name == "5K to 10K" })).plan.isEmpty())
-    }
-
     @Test fun words() {
-        assertEquals("Sub-3 marathon", goalTitle(RaceGoal(MARATHON_METRES, 10_800, monday, emptyList())))
-        assertEquals("Sub-3:30 marathon", goalTitle(RaceGoal(MARATHON_METRES, 12_600, monday, emptyList())))
-        assertEquals("Sub-25 5K", goalTitle(RaceGoal(5_000, 1500, monday, emptyList())))
-        assertEquals("Sub-1:26 half marathon", goalTitle(RaceGoal(HALF_METRES, 5160, monday, emptyList())))
+        assertEquals("Sub-3 marathon", goalTitle(RaceGoal(MARATHON_METRES, 10_800, monday)))
+        assertEquals("Sub-3:30 marathon", goalTitle(RaceGoal(MARATHON_METRES, 12_600, monday)))
+        assertEquals("Sub-25 5K", goalTitle(RaceGoal(5_000, 1500, monday)))
+        assertEquals("Sub-1:26 half marathon", goalTitle(RaceGoal(HALF_METRES, 5160, monday)))
         assertEquals("Sub 1:26", formatStep(Kind.FastestHalf, 5160))
         assertEquals("Sub 1:10:00", formatStep(Kind.Fastest10K, 4200))
         assertEquals("24.9 km", formatBest(Kind.LongestRun, 24_990))
-        assertEquals("0.1 km to go", formatGap(Kind.LongestRun, 24_990, 25_000))
-        assertEquals(listOf("7", "7.5", "8 h"), listOf(formatMark(Kind.WeekHours, 420, false), formatMark(Kind.WeekHours, 450, false), formatMark(Kind.WeekHours, 480, true)))
     }
 }

@@ -18,21 +18,21 @@ private const val REPLY = """Great, here is the plan we agreed:
 {
   "format": "training-plan-v1", "name": "Marathon base", "summary": "Two steady weeks with one tempo run each, then back to longer runs.",
   "startDate": "2027-04-19", "goal": {"race": "Marathon", "time": "3:10:00", "date": "2027-10-10"},
-  "aims": [{"what": "Fastest half marathon", "time": "1:30:00"}, {"what": "Longest run", "km": 32}, {"what": "Strength", "perWeek": 2, "weeks": 6}],
-  "milestones": [{"what": "Fastest 5K", "time": "19:30", "date": "2027-04-27"}, {"what": "Longest run", "km": 34, "date": "2027-08-29"}],
   "sessions": [
     {"id": "easy", "name": "Easy run 50 min", "sport": "Running", "note": "You should be able to talk.", "steps": [{"type": "work", "minutes": 50, "zone": 2}]},
     {"id": "tempo", "name": "Tempo 3x10 min", "sport": "Running", "steps": [
       {"type": "warmup", "minutes": 15, "zone": 2},
       {"repeat": 3, "steps": [{"type": "work", "minutes": 10, "paceFast": "4:15", "paceSlow": "4:25"}, {"type": "rest", "minutes": 2, "zone": 1}]},
       {"type": "cooldown", "minutes": 10, "zone": 1}]},
+    {"id": "trial", "name": "5K time trial", "sport": "Running", "aim": {"distance": "5K", "time": "19:30"}, "steps": [
+      {"type": "warmup", "minutes": 15, "zone": 2}, {"type": "work", "metres": 5000}, {"type": "cooldown", "minutes": 10, "zone": 1}]},
     {"id": "strength", "name": "Short strength", "sport": "Strength", "steps": [
       {"repeat": 3, "steps": [{"type": "work", "exercise": "SplitSquat", "reps": 8, "kilos": 12}, {"type": "rest", "seconds": 60}]}]}
   ],
   "calendar": [
     {"date": "2027-04-20", "day": "Tue", "session": "tempo"}, {"date": "2027-04-21", "day": "Wed", "session": "strength"},
     {"date": "2027-04-24", "day": "Sat", "session": "easy"}, {"date": "2027-04-27", "day": "Tue", "session": "tempo"},
-    {"date": "2027-05-01", "day": "Sat", "session": "easy"}
+    {"date": "2027-05-01", "day": "Sat", "session": "easy"}, {"date": "2027-05-04", "day": "Tue", "session": "trial"}
   ]
 }
 ```
@@ -52,8 +52,9 @@ class DemoActivity : ComponentActivity() {
         enableEdgeToEdge()
         val storage = object : Storage {
             override fun load() = Saved(
+                plans = listOf(PlanSpec("Marathon build", Sport.Run, Goal.Time, 11_400, 10_800, 12, setOf(2, 4, 6, 7), raceMetres = 42_200).let { Plan(1, 0, it, LocalDate(2027, 3, 29), buildWorkouts(it)) }),
                 activities = before,
-                goals = Goals(RaceGoal(MARATHON_METRES, 10_800, LocalDate(2027, 10, 10), suggestedNeeds(MARATHON_METRES, 10_800)), milestones = listOf(Milestone(Achievement(Track(Kind.Fastest5K), 1230), LocalDate(2027, 4, 4)))),
+                goal = RaceGoal(MARATHON_METRES, 10_800, LocalDate(2027, 6, 20)),
             )
             override fun save(data: Saved) = Unit
         }

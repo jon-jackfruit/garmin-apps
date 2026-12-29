@@ -63,7 +63,7 @@ fun blank(sport: Sport) = Template(
     listOf(if (sport == Sport.Strength) sets(Exercise.GobletSquat, 3, 60) else Step(Phase.Work, minutes(30))),
 )
 
-/** A session being added, or edited when [id] is set. [weekly] also adds it to each later week of the plan. */
+/** A session being added, or edited when [id] is set. [weekly] also adds it to each later week of the plan. [recipe] is set while it is being built. */
 data class Draft(
     val planId: Long,
     val id: Int?,
@@ -73,9 +73,11 @@ data class Draft(
     val items: List<Item>,
     val note: String? = null,
     val weekly: Boolean = false,
+    val aim: Aim? = null,
+    val recipe: Recipe? = null,
 )
 
-fun draft(item: Scheduled) = item.workout.let { Draft(item.plan.id, it.id, item.date, it.name, it.sport, it.items, it.note) }
+fun draft(item: Scheduled) = item.workout.let { Draft(item.plan.id, it.id, item.date, it.name, it.sport, it.items, it.note, aim = it.aim) }
 fun draft(plan: Plan, date: LocalDate, t: Template) = Draft(plan.id, null, date, t.name, t.sport, t.items, t.note)
 
 /** Null when the session can be saved. Otherwise what to change. */
@@ -97,7 +99,7 @@ fun Plan.with(d: Draft): Pair<Plan, Workout> {
     var next = unusedId()
     val saved = dates(this, d).map { date ->
         val days = start.daysUntil(date)
-        val content = Workout(0, days.floorDiv(7), days.mod(7) + 1, d.name.trim(), d.sport, d.items, (seconds / 60).roundToInt(), metres.roundToInt(), d.note)
+        val content = Workout(0, days.floorDiv(7), days.mod(7) + 1, d.name.trim(), d.sport, d.items, (seconds / 60).roundToInt(), metres.roundToInt(), d.note, d.aim)
         // A move keeps its identity on the watch. Changed content gets a new one, so that the watch does not keep the old version.
         val same = old != null && old.name == content.name && old.items == content.items
         content.copy(id = if (same) old.id else next++)
@@ -131,3 +133,47 @@ fun renamed(name: String, old: Item, new: Item): String {
         else -> name
     }
 }
+
+/** Starts a session from [recipe], or builds it again after a change. With [again] the exercises are picked anew. */
+fun Draft.rebuilt(recipe: Recipe, p: Profile, again: Boolean = false): Draft {
+    val new = if (again) recipe.copy(exercises = pick(recipe.focus, p)) else recipe
+    val t = template(new, p)
+    // Keeps a name that was typed in.
+    return copy(name = if (this.recipe == null || name == this.recipe.focus.session) t.name else name, items = t.items, note = t.note, recipe = new)
+}
+
+// --- Editing strength sessions ---
+
+/** A step and the rest after it, which are shown, moved and removed together. */
+data class Move(val step: Step, val rest: Step? = null)
+
+/** Where a [Move] is: the item's place, and its place inside that item when it is a repeat. */
+data class Spot(val item: Int, val move: Int = 0)
+
+fun Item.moves(): List<Move> {
+    if (this !is Repeat) return listOf(Move(this as Step))
+    val found = mutableListOf<Move>()
+    steps.forEach { step ->
+        val last = found.lastOrNull()
+        if (step.phase == Phase.Rest && last != null && last.step.exercise != null && last.rest == null) found[found.lastIndex] = last.copy(rest = step)
+        else found += Move(step)
+    }
+    return found
+}
+
+/** Puts [new] at [spot], or takes out what is there when it is null. Past the end it is added, as three sets if it is not in a circuit. */
+fun List<Item>.with(spot: Spot, new: Move?): List<Item> {
+    val item = getOrNull(spot.item) ?: return if (new == null) this else this + Repeat(3, listOfNotNull(new.step, new.rest))
+    if (item !is Repeat) return if (new == null) dropped(spot.item) else replaced(spot.item, new.step)
+    val moves = item.moves()
+    val changed = if (new == null) moves.dropped(spot.move) else if (spot.move < moves.size) moves.replaced(spot.move, new) else moves + new
+    return if (changed.isEmpty()) dropped(spot.item) else replaced(spot.item, item.copy(steps = changed.flatMap { listOfNotNull(it.step, it.rest) }))
+}
+
+/** One set of [exercise], with reps and a weight to suit the person where that is known. */
+fun startingSet(exercise: Exercise, focus: Focus, p: Profile): Step =
+    setFor(exercise, focus, p) ?: Step(Phase.Work, Length.Reps(if (focus == Focus.Strength) 8 else 12), exercise = exercise)
+
+fun <T> List<T>.replaced(index: Int, value: T) = toMutableList().also { it[index] = value }.toList()
+fun <T> List<T>.dropped(index: Int) = filterIndexed { i, _ -> i != index }
+fun <T> List<T>.swapped(a: Int, b: Int) = replaced(a, this[b]).replaced(b, this[a])

@@ -2,7 +2,6 @@
 
 package dev.jackfruit.training
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -10,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -172,17 +170,20 @@ fun WorkoutScreen(state: AppState, item: Scheduled) {
                     if (workout.week < item.plan.spec.weeks) ", week ${workout.week + 1} of ${item.plan.spec.weeks}" else "",
                 style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            workout.aim?.let { Text(describe(it), style = MaterialTheme.typography.titleMedium) }
             workout.note?.let { Text(it, style = MaterialTheme.typography.bodyLarge) }
             workout.items.forEach { block ->
                 OutlinedCard(Modifier.fillMaxWidth()) {
-                    if (block is Repeat) {
+                    if (workout.sport == Sport.Strength) {
+                        StrengthBlock(block, { _, step -> step.exercise?.let { { state.open(Screen.HowTo(it)) } } })
+                    } else if (block is Repeat) {
                         Text(
                             "Repeat ${block.times} times", Modifier.padding(start = 16.dp, top = 16.dp),
                             style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
                         )
-                        block.steps.forEach { HowToRow(state, it, workout.sport) }
+                        block.steps.forEach { StepRow(it, workout.sport) }
                     } else {
-                        HowToRow(state, block as Step, workout.sport)
+                        StepRow(block as Step, workout.sport)
                     }
                 }
             }
@@ -202,19 +203,6 @@ fun WorkoutScreen(state: AppState, item: Scheduled) {
                 }
             },
         )
-    }
-}
-
-/** A step that opens its description when it is an exercise. */
-@Composable
-private fun HowToRow(state: AppState, step: Step, sport: Sport) {
-    val exercise = step.exercise ?: return StepRow(step, sport)
-    Row(
-        Modifier.clickable(onClickLabel = "How to do it") { state.open(Screen.HowTo(exercise)) }.padding(start = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        FigureView(exercise.figure, { 1f }, Modifier.size(56.dp))
-        StepRow(step, sport, Modifier.weight(1f))
     }
 }
 

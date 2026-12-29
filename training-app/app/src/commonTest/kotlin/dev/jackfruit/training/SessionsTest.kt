@@ -64,4 +64,36 @@ class SessionsTest {
         assertEquals("Tempo 3x6 min", renamed("Tempo 3x5 min", tempo(3, 5), tempo(3, 6)))
         assertEquals("Club night", renamed("Club night", run(5_000), run(7_000)))
     }
+
+    @Test fun aTimeToBeatIsKeptAndDoesNotChangeTheWatchFile() {
+        val item = Scheduled(plan, plan.workouts.last())
+        val (changed, saved) = plan.with(draft(item).copy(aim = Aim(10_000, 3_600)))
+        assertEquals(item.workout.id, saved.id)
+        assertEquals(Aim(10_000, 3_600), draft(Scheduled(changed, saved)).aim)
+    }
+
+    @Test fun strengthExercisesAreEditedWithTheirRest() {
+        val items = runners.items // a warm-up, then sets of one exercise each
+        fun work(e: Exercise) = Step(Phase.Work, Length.Reps(8), exercise = e)
+        val rest = Step(Phase.Rest, Length.Seconds(30))
+        assertEquals(1, items[1].moves().size)
+        assertEquals(items.size - 1, items.with(Spot(1), null).size)
+        val added = items.with(Spot(items.size), Move(work(Exercise.Plank), rest))
+        assertEquals(Repeat(3, listOf(work(Exercise.Plank), rest)), added.last())
+
+        val circuit = listOf(Repeat(2, listOf(work(Exercise.Squat), rest, work(Exercise.PushUp), rest)))
+        val more = circuit.with(Spot(0, 2), Move(work(Exercise.Plank), rest))
+        assertEquals(listOf(Exercise.Squat, Exercise.PushUp, Exercise.Plank), more[0].moves().map { it.step.exercise })
+        assertEquals(circuit, more.with(Spot(0, 2), null))
+        assertEquals(emptyList(), circuit.with(Spot(0, 0), null).with(Spot(0, 0), null))
+    }
+
+    @Test fun buildingAgainKeepsTheNameThatWasTyped() {
+        val built = draft(plan, monday, blank(Sport.Strength)).rebuilt(Recipe(), Profile(), again = true)
+        assertEquals(Focus.Strength.session, built.name)
+        assertTrue(built.items.size > 1)
+        val circuit = built.recipe!!.copy(focus = Focus.Conditioning)
+        assertEquals(Focus.Conditioning.session, built.rebuilt(circuit, Profile(), again = true).name)
+        assertEquals("Gym", built.copy(name = "Gym").rebuilt(circuit, Profile(), again = true).name)
+    }
 }

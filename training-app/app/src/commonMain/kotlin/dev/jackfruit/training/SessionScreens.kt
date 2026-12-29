@@ -67,7 +67,10 @@ fun AddSessionScreen(state: AppState, date: LocalDate) {
                     supportingContent = { Text("Made for your goal, equipment and strength") },
                     leadingContent = { AppIcon(Res.drawable.add) },
                     trailingContent = { AppIcon(Res.drawable.chevron_right) },
-                    modifier = Modifier.clickable { state.clearRecipe(); state.open(Screen.BuildSession(date)) },
+                    modifier = Modifier.clickable {
+                        (plans.firstOrNull { it.spec.sport == Sport.Strength } ?: plans.firstOrNull())
+                            ?.let { state.edit(draft(it, date, blank(Sport.Strength)).rebuilt(Recipe(), state.profile, again = true)) }
+                    },
                 )
             }
             items(templates.filter { it.sport == sport } + blank(sport)) { t ->
@@ -85,41 +88,25 @@ fun AddSessionScreen(state: AppState, date: LocalDate) {
     }
 }
 
-/** Where a step is: the item's place, and its place inside that item when it is a repeat. */
-private data class Spot(val item: Int, val step: Int? = null)
+private fun newStep() = Step(Phase.Work, minutes(10), zone(2))
+private fun newRepeat() = Repeat(4, listOf(Step(Phase.Work, minutes(3), zone(4)), Step(Phase.Rest, minutes(2), zone(1))))
 
-private fun <T> List<T>.replaced(index: Int, value: T) = toMutableList().also { it[index] = value }.toList()
-private fun <T> List<T>.dropped(index: Int) = filterIndexed { i, _ -> i != index }
-private fun <T> List<T>.swapped(a: Int, b: Int) = replaced(a, this[b]).replaced(b, this[a])
-
-private fun newStep(sport: Sport) =
-    if (sport == Sport.Strength) Step(Phase.Work, Length.Reps(10), exercise = Exercise.GobletSquat)
-    else Step(Phase.Work, minutes(10), zone(2))
-
-private fun newRepeat(sport: Sport) = when (sport) {
-    Sport.Strength -> sets(Exercise.GobletSquat, 3, 60)
-    else -> Repeat(4, listOf(Step(Phase.Work, minutes(3), zone(4)), Step(Phase.Rest, minutes(2), zone(1))))
-}
-
+/** Adds or changes a session of any sport. A strength session can also be built here, from a goal and a length. */
 @Composable
 fun EditSessionScreen(state: AppState) {
     val draft = state.draft ?: return
     val plan = state.plans.firstOrNull { it.id == draft.planId } ?: return
     val problem = problem(draft)
-    var open by remember { mutableStateOf<Spot?>(null) }
+    val totals = totals(draft.items, draft.sport, plan.spec)
     var picking by remember { mutableStateOf(false) }
-
     fun set(new: Draft) { state.draft = new }
-    /** Replaces one item, and keeps a name such as "Easy run 5 km" in step with it. */
-    fun setItem(index: Int, new: Item) =
-        set(draft.copy(items = draft.items.replaced(index, new), name = renamed(draft.name, draft.items[index], new)))
 
     SubScreen(
-        state, if (draft.id == null) "Add session" else "Edit session",
+        state, if (draft.id != null) "Edit session" else if (draft.recipe != null) "Build a session" else "Add session",
         bottomBar = {
             Surface(tonalElevation = 3.dp) {
                 Column(Modifier.navigationBarsPadding().imePadding().padding(16.dp), Arrangement.spacedBy(12.dp)) {
-                    val (metres, seconds) = totals(draft.items, draft.sport, plan.spec)
+                    val (metres, seconds) = totals
                     val length = "About ${formatHours((seconds / 60).roundToInt())}" +
                         if (metres > 0) " · ${formatKm(metres.toInt() / 500 * 500)}" else ""
                     Text(
@@ -135,87 +122,12 @@ fun EditSessionScreen(state: AppState) {
         },
     ) { modifier ->
         Column(modifier.verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(16.dp)) {
-            OutlinedTextField(draft.name, { set(draft.copy(name = it)) }, Modifier.fillMaxWidth(), label = { Text("Name") }, singleLine = true)
-            OutlinedButton({ picking = true }, Modifier.fillMaxWidth()) {
-                AppIcon(Res.drawable.calendar_month)
-                Text("${draft.date.dayName()} ${draft.date.short()}", Modifier.padding(start = 8.dp))
-            }
-            if (draft.id == null) {
-                val plans = state.plansOn(draft.date)
-                if (plans.size > 1) Section("Plan") {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        plans.forEach { FilterChip(it.id == draft.planId, { set(draft.copy(planId = it.id)) }, { Text(it.spec.name) }) }
-                    }
-                }
-                if (dates(plan, draft.copy(weekly = true)).size > 1) {
-                    Row(
-                        Modifier.toggleable(draft.weekly, role = Role.Switch) { set(draft.copy(weekly = it)) },
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Repeat every week", style = MaterialTheme.typography.titleMedium)
-                            Text(
-                                "Until the plan ends on ${plan.end.short()}",
-                                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Switch(draft.weekly, null)
-                    }
-                }
-            }
+            // While building, the exercises matter more than the name.
+            if (draft.recipe != null) BuildOptions(state, draft, draft.recipe) else Details(state, draft, plan, ::set) { picking = true }
             draft.note?.let { Text(it, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            Text("Tap a step to change it", style = MaterialTheme.typography.titleMedium)
-            draft.items.forEachIndexed { i, item ->
-                OutlinedCard(Modifier.fillMaxWidth()) {
-                    if (item is Repeat) {
-                        RepeatHeader(item) { setItem(i, item.copy(times = it)) }
-                        item.steps.forEachIndexed { j, step -> StepRow(step, draft.sport, Modifier.clickable { open = Spot(i, j) }) }
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            TextButton({ setItem(i, item.copy(steps = item.steps + newStep(draft.sport))) }) { Text("Add step") }
-                            Row(Modifier.weight(1f), Arrangement.End) {
-                                Arrange(i, draft.items.size, "repeat", { set(draft.copy(items = draft.items.swapped(i, it))) }) {
-                                    set(draft.copy(items = draft.items.dropped(i)))
-                                }
-                            }
-                        }
-                    } else {
-                        StepRow(item as Step, draft.sport, Modifier.clickable { open = Spot(i) })
-                    }
-                }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedButton({ set(draft.copy(items = draft.items + newStep(draft.sport))) }, Modifier.weight(1f)) { Text("Add step") }
-                OutlinedButton({ set(draft.copy(items = draft.items + newRepeat(draft.sport))) }, Modifier.weight(1f)) {
-                    Text(if (draft.sport == Sport.Strength) "Add sets" else "Add repeat")
-                }
-            }
-        }
-    }
-
-    open?.let { spot ->
-        val item = draft.items.getOrNull(spot.item)
-        val inside = (item as? Repeat)?.steps
-        val step = if (spot.step != null) inside?.getOrNull(spot.step) else item as? Step
-        if (step != null) {
-            StepSheet(
-                step, draft.sport, spot.step ?: spot.item, inside?.size ?: draft.items.size, close = { open = null },
-                change = { new -> setItem(spot.item, if (spot.step != null) Repeat((item as Repeat).times, item.steps.replaced(spot.step, new)) else new) },
-                move = { to ->
-                    if (spot.step != null) {
-                        setItem(spot.item, (item as Repeat).copy(steps = item.steps.swapped(spot.step, to)))
-                        open = Spot(spot.item, to)
-                    } else {
-                        set(draft.copy(items = draft.items.swapped(spot.item, to)))
-                        open = Spot(to)
-                    }
-                },
-                remove = {
-                    open = null
-                    // A repeat with no steps left goes too.
-                    if (spot.step != null && inside!!.size > 1) setItem(spot.item, (item as Repeat).copy(steps = item.steps.dropped(spot.step)))
-                    else set(draft.copy(items = draft.items.dropped(spot.item)))
-                },
-            )
+            if (draft.sport == Sport.Strength) StrengthItems(state, draft, ::set) else StepItems(draft, ::set)
+            if (draft.sport == Sport.Run) AimPicker(draft.aim, totals.first.roundToInt(), state) { set(draft.copy(aim = it)) }
+            if (draft.recipe != null) Details(state, draft, plan, ::set) { picking = true }
         }
     }
 
@@ -231,11 +143,103 @@ fun EditSessionScreen(state: AppState) {
     }
 }
 
+/** The name, day and plan. */
 @Composable
-private fun RepeatHeader(item: Repeat, onChange: (Int) -> Unit) {
+private fun Details(state: AppState, draft: Draft, plan: Plan, set: (Draft) -> Unit, pickDate: () -> Unit) {
+    OutlinedTextField(draft.name, { set(draft.copy(name = it)) }, Modifier.fillMaxWidth(), label = { Text("Name") }, singleLine = true)
+    OutlinedButton(pickDate, Modifier.fillMaxWidth()) {
+        AppIcon(Res.drawable.calendar_month)
+        Text("${draft.date.dayName()} ${draft.date.short()}", Modifier.padding(start = 8.dp))
+    }
+    if (draft.id != null) return
+    val plans = state.plansOn(draft.date)
+    if (plans.size > 1) Section("Plan") {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            plans.forEach { FilterChip(it.id == draft.planId, { set(draft.copy(planId = it.id)) }, { Text(it.spec.name) }) }
+        }
+    }
+    if (dates(plan, draft.copy(weekly = true)).size > 1) SwitchRow("Repeat every week", "Until the plan ends on ${plan.end.short()}", draft.weekly) { set(draft.copy(weekly = it)) }
+}
+
+@Composable
+private fun SwitchRow(title: String, about: String, on: Boolean, onChange: (Boolean) -> Unit) =
+    Row(Modifier.toggleable(on, role = Role.Switch, onValueChange = onChange), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(about, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(on, null)
+    }
+
+/** The time to beat in a time trial or race. It becomes a step on the goal page. */
+@Composable
+private fun AimPicker(aim: Aim?, metres: Int, state: AppState, change: (Aim?) -> Unit) {
+    // A little leeway, as the length can be an estimate.
+    val distances = Kind.entries.filter { it.timed && it.metres <= metres * 1.02 }.map { it.metres }
+    if (distances.isEmpty() && aim == null) return
+    fun start(metres: Int) = Aim(metres, startingTarget(metres, state.activities))
+    SwitchRow("Time to beat", "For a time trial or race. Shown in your goals.", aim != null) { on -> change(if (on) start(distances.last()) else null) }
+    if (aim == null) return
+    Chips((distances + aim.metres).distinct().sorted(), aim.metres, ::raceTitle) { if (it != aim.metres) change(start(it)) }
+    Stepper("time to beat", "Under ${formatClock(aim.seconds)}", aim.seconds, raceRange(aim.metres).step(if (aim.metres < HALF_METRES) 5 else 60).toList()) { change(aim.copy(seconds = it)) }
+}
+
+/** The steps of a run or ride. Tapping one opens it. */
+@Composable
+private fun StepItems(draft: Draft, set: (Draft) -> Unit) {
+    var open by remember { mutableStateOf<Pair<Int, Int?>?>(null) }
+    /** Replaces one item, and keeps a name such as "Easy run 5 km" in step with it. */
+    fun setItem(index: Int, new: Item) =
+        set(draft.copy(items = draft.items.replaced(index, new), name = renamed(draft.name, draft.items[index], new)))
+    Text("Tap a step to change it", style = MaterialTheme.typography.titleMedium)
+    draft.items.forEachIndexed { i, item ->
+        OutlinedCard(Modifier.fillMaxWidth()) {
+            if (item is Repeat) {
+                RepeatHeader("Repeat ${item.times} times", item) { setItem(i, item.copy(times = it)) }
+                item.steps.forEachIndexed { j, step -> StepRow(step, draft.sport, Modifier.clickable { open = i to j }) }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton({ setItem(i, item.copy(steps = item.steps + newStep())) }) { Text("Add step") }
+                    Row(Modifier.weight(1f), Arrangement.End) {
+                        Arrange(i, draft.items.size, "repeat", { set(draft.copy(items = draft.items.swapped(i, it))) }) {
+                            set(draft.copy(items = draft.items.dropped(i)))
+                        }
+                    }
+                }
+            } else {
+                StepRow(item as Step, draft.sport, Modifier.clickable { open = i to null })
+            }
+        }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        OutlinedButton({ set(draft.copy(items = draft.items + newStep())) }, Modifier.weight(1f)) { Text("Add step") }
+        OutlinedButton({ set(draft.copy(items = draft.items + newRepeat())) }, Modifier.weight(1f)) { Text("Add repeat") }
+    }
+
+    val (at, inner) = open ?: return
+    val item = draft.items.getOrNull(at)
+    val inside = (item as? Repeat)?.steps
+    val step = (if (inner != null) inside?.getOrNull(inner) else item as? Step) ?: return
+    StepSheet(
+        step, draft.sport, inner ?: at, inside?.size ?: draft.items.size, close = { open = null },
+        change = { new -> setItem(at, if (inner != null) (item as Repeat).copy(steps = inside!!.replaced(inner, new)) else new) },
+        move = { to ->
+            if (inner != null) setItem(at, (item as Repeat).copy(steps = inside!!.swapped(inner, to))) else set(draft.copy(items = draft.items.swapped(at, to)))
+            open = if (inner != null) at to to else to to null
+        },
+        remove = {
+            open = null
+            // A repeat with no steps left goes too.
+            if (inner != null && inside!!.size > 1) setItem(at, (item as Repeat).copy(steps = inside.dropped(inner)))
+            else set(draft.copy(items = draft.items.dropped(at)))
+        },
+    )
+}
+
+@Composable
+fun RepeatHeader(text: String, item: Repeat, onChange: (Int) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
-            "Repeat ${item.times} times", Modifier.weight(1f),
+            text, Modifier.weight(1f),
             style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
         )
         IconButton({ onChange(item.times - 1) }, enabled = item.times > 2) { AppIcon(Res.drawable.remove, "Fewer repeats") }
@@ -245,7 +249,7 @@ private fun RepeatHeader(item: Repeat, onChange: (Int) -> Unit) {
 
 /** Buttons to move something up or down a list, or remove it. */
 @Composable
-private fun Arrange(index: Int, size: Int, what: String, move: (Int) -> Unit, remove: () -> Unit) {
+fun Arrange(index: Int, size: Int, what: String, move: (Int) -> Unit, remove: () -> Unit) {
     IconButton({ move(index - 1) }, enabled = index > 0) { AppIcon(Res.drawable.arrow_upward, "Move $what up") }
     IconButton({ move(index + 1) }, enabled = index < size - 1) { AppIcon(Res.drawable.arrow_downward, "Move $what down") }
     IconButton(remove) { AppIcon(Res.drawable.delete, "Remove $what") }
@@ -286,7 +290,6 @@ private fun StepSheet(
     step: Step, sport: Sport, index: Int, size: Int, close: () -> Unit,
     change: (Step) -> Unit, move: (Int) -> Unit, remove: () -> Unit,
 ) {
-    val strength = sport == Sport.Strength
     ModalBottomSheet(close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(
             Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 32.dp),
@@ -297,29 +300,12 @@ private fun StepSheet(
                 Arrange(index, size, "step", move, remove)
             }
             Section("Type") {
-                Chips(Phase.entries, step.phase, { phaseName(it, sport) }) { phase ->
-                    change(
-                        when {
-                            !strength -> step.copy(phase = phase)
-                            phase == Phase.Work -> Step(phase, Length.Reps(10), exercise = step.exercise ?: Exercise.GobletSquat)
-                            else -> Step(phase, step.length as? Length.Seconds ?: Length.Seconds(60))
-                        },
-                    )
-                }
+                Chips(Phase.entries, step.phase, { phaseName(it, sport) }) { change(step.copy(phase = it)) }
             }
-            if (strength && step.phase == Phase.Work) {
-                Section("Length") {
-                    Segments(listOf(true, false), step.length is Length.Reps, { if (it) "Reps" else "Time" }) { reps ->
-                        if (reps != step.length is Length.Reps) change(step.copy(length = if (reps) Length.Reps(10) else Length.Seconds(40)))
-                    }
-                }
-            }
-            if (!strength) {
-                Section("Length") {
-                    Segments(listOf(true, false), step.length is Length.Metres, { if (it) "Distance" else "Time" }) { far ->
-                        if (far != step.length is Length.Metres) {
-                            change(step.copy(length = if (far) Length.Metres(if (sport == Sport.Run) 1_000 else 5_000) else minutes(5)))
-                        }
+            Section("Length") {
+                Segments(listOf(true, false), step.length is Length.Metres, { if (it) "Distance" else "Time" }) { far ->
+                    if (far != step.length is Length.Metres) {
+                        change(step.copy(length = if (far) Length.Metres(if (sport == Sport.Run) 1_000 else 5_000) else minutes(5)))
                     }
                 }
             }
@@ -328,15 +314,9 @@ private fun StepSheet(
                 is Length.Metres -> Stepper("distance", describe(length), length.value, if (sport == Sport.Run) runMetres else rideMetres) {
                     change(step.copy(length = Length.Metres(it)))
                 }
-                is Length.Reps -> Stepper("reps", describe(length), length.value, (1..50).toList()) { change(step.copy(length = Length.Reps(it))) }
+                is Length.Reps -> {} // only in strength sessions
             }
-            if (!strength) TargetPicker(step.target, sport) { change(step.copy(target = it)) }
-            if (strength && step.phase == Phase.Work) {
-                Section("Exercise") { Chips(Exercise.entries, step.exercise, { it.label }) { change(step.copy(exercise = it, kilos = null, cue = null)) } }
-                Stepper("weight", step.kilos?.let { weightText(it, step.exercise) } ?: "No weight", ((step.kilos ?: 0.0) * 2).roundToInt(), (0..120).toList()) {
-                    change(step.copy(kilos = (it / 2.0).takeIf { kilos -> kilos > 0 }))
-                }
-            }
+            TargetPicker(step.target, sport) { change(step.copy(target = it)) }
             Button(close, Modifier.fillMaxWidth()) { Text("Done") }
         }
     }

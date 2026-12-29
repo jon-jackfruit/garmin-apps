@@ -77,11 +77,14 @@ fun buildWorkouts(spec: PlanSpec): List<Workout> {
         sessions.zip(days) { session, day -> session to (week to day) }
     }.mapIndexed { id, (session, at) ->
         val (metres, seconds) = totals(session.items, spec.sport, spec)
-        Workout(id, at.first, at.second, session.name, spec.sport, session.items, (seconds / 60.0).roundToInt(), metres.roundToInt())
+        Workout(id, at.first, at.second, session.name, spec.sport, session.items, (seconds / 60.0).roundToInt(), metres.roundToInt(), aim = session.aim)
     }
 }
 
-private class Session(val name: String, val items: List<Item>)
+private class Session(val name: String, val items: List<Item>, val aim: Aim? = null)
+
+/** Plans use round numbers for the long races. */
+fun exactRace(metres: Int) = when (metres) { 21_100 -> HALF_METRES; 42_200 -> MARATHON_METRES; else -> metres }
 
 // --- Building blocks ---
 
@@ -192,6 +195,7 @@ private fun timeWeek(spec: PlanSpec, week: Int, days: Int): List<Session> {
         val goal = Session(
             "Goal: ${formatKm(race)}",
             listOf(warmUp(10), Step(Phase.Work, Length.Metres(race), speed(raceSpeed, 0.015)), coolDown(5)),
+            if (run) Aim(exactRace(race), spec.target) else null,
         )
         return listOf(if (days > 2) intervals(0.5) else rest) + List(days - 2) { rest } + goal
     }

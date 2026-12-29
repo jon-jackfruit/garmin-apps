@@ -25,11 +25,8 @@ sealed interface Screen {
     data object EditSession : Screen
     data object Exercises : Screen
     data object EditProfile : Screen
-    data class BuildSession(val date: LocalDate) : Screen
     data class HowTo(val exercise: Exercise) : Screen
-    data class Category(val track: Track) : Screen
-    data class AddAchievement(val track: Track?) : Screen
-    data class EditMilestone(val milestone: Milestone?) : Screen
+    data class Category(val kind: Kind) : Screen
     data object SetGoal : Screen
     data object WhatMoved : Screen
     data object Review : Screen
@@ -58,7 +55,7 @@ class AppState(
     val report: () -> String,
     private val log: (String) -> Unit,
 ) {
-    private val saved = storage.load()
+    private val saved = storage.load().upgraded()
     val plans = mutableStateListOf<Plan>().apply { addAll(saved.plans) }
     val activities = mutableStateListOf<Activity>().apply { addAll(saved.activities) }
 
@@ -67,39 +64,32 @@ class AppState(
 
     fun update(new: Profile) {
         profile = new
-        clearRecipe()
+        // A session being built picks its exercises again to suit the change.
+        draft = draft?.let { d -> d.recipe?.let { d.rebuilt(it, new, again = true) } ?: d }
         save()
     }
 
-    /** The strength session being put together. Kept here so that it survives turning the phone and visits to other screens. */
-    var recipe by mutableStateOf<Recipe?>(null)
-
-    /** Keeps the goal and length, but picks the exercises again next time. */
-    fun clearRecipe() { recipe = recipe?.copy(exercises = emptyList()) }
-
-    var goals by mutableStateOf(saved.goals)
+    var goal by mutableStateOf(saved.goal)
         private set
 
-    fun update(new: Goals) {
-        goals = new
+    fun update(new: RaceGoal?) {
+        goal = new
         save()
     }
 
-    /** The sessions still to come, as if they were done. The ones after the goal's race do not help it. */
-    val planned get() = asDone(scheduled(), activities, today, goals.race?.date, goals.milestones)
+    val course get() = course(plans, goal, activities, today)
 
     /** The goal being set. Kept here so that it survives turning the phone. */
-    var goalDraft by mutableStateOf<GoalDraft?>(null)
+    var goalDraft by mutableStateOf<RaceGoal?>(null)
 
     /** Opens the goal to edit, or a new one. */
     fun setGoal() {
-        goalDraft = goals.race?.let { draft(it) }
-            ?: GoalDraft(HALF_METRES, startingTarget(HALF_METRES, activities), today.monday().plus(16 * 7 + 6, DateTimeUnit.DAY)) // a Sunday, as most races are
+        goalDraft = goal ?: RaceGoal(HALF_METRES, startingTarget(HALF_METRES, activities), today.monday().plus(16 * 7 + 6, DateTimeUnit.DAY)) // a Sunday, as most races are
         open(Screen.SetGoal)
     }
 
     fun saveGoal() {
-        update(goals.copy(race = goalDraft?.goal ?: return))
+        update(goalDraft ?: return)
         back()
     }
 
@@ -109,7 +99,7 @@ class AppState(
 
     // --- Review with an AI chat ---
 
-    fun reviewPrompt() = reviewPrompt(Saved(plans.toList(), activities.toList(), profile, goals), today)
+    fun reviewPrompt() = reviewPrompt(Saved(plans.toList(), activities.toList(), profile, goal), today)
 
     /** Why the last thing pasted could not be used. */
     var pasteProblem by mutableStateOf<Reply.Problem?>(null)
@@ -124,11 +114,11 @@ class AppState(
         if (reply is Reply.Ready) open(Screen.Preview(reply.plan))
     }
 
-    /** [withGoals] also takes over the goal, what it needs and the milestones. */
-    fun use(new: NewPlan, withGoals: Boolean) {
-        undo = Undo(today, plans.toList(), goals)
+    /** [withGoal] also takes over the goal. */
+    fun use(new: NewPlan, withGoal: Boolean) {
+        undo = Undo(today, plans.toList(), goal)
         setPlans(withReview(plans, new, newId(), now().second, easyPace(activities, today)))
-        if (withGoals) goals = goals.with(new)
+        if (withGoal) goal = new.goal ?: goal
         save()
         showWeek(new.sessions.first().date.monday())
     }
@@ -137,7 +127,7 @@ class AppState(
         val before = undo ?: return
         undo = null
         setPlans(before.plans)
-        goals = before.goals
+        goal = before.goal
         save()
         showWeek(today.monday())
     }
@@ -150,7 +140,7 @@ class AppState(
 
     private fun newId() = Random.nextLong(1, Int.MAX_VALUE.toLong())
 
-    private fun showWeek(monday: LocalDate) {
+    fun showWeek(monday: LocalDate) {
         stack.clear()
         stack.add(Screen.Home)
         tab = Tab.Calendar
@@ -159,12 +149,12 @@ class AppState(
 
     /** For bug reports: what the goal page has to go on. */
     fun goalReport(): String {
-        fun dates(all: List<Activity>) = all.filter { sportOf(it) == Sport.Strength }.map { it.start.date }.sorted().joinToString().ifEmpty { "none" }
-        val bar = bar(usualStrength, goals, activities, planned)
-        return "Goal: ${goals.race?.let { "${goalTitle(it)} on ${it.date}" } ?: "none"} | Show plans: ${goals.showPlans}\n" +
-            "Milestones: ${goals.milestones.joinToString { "${describe(it.what)} by ${it.date}" }.ifEmpty { "none" }}\n" +
-            "Strength done: ${dates(activities)}\nStrength planned: ${dates(planned)}\n" +
-            "Strength weeks: ${bar.best ?: 0} done, ${bar.plan.lastOrNull()?.value ?: 0} planned, ${bar.need ?: 0} needed"
+        val course = course
+        return "Goal: ${goal?.let { "${goalTitle(it)} on ${it.date}" } ?: "none"} | Plans count from: ${course?.start ?: "no plan"}\n" +
+            bars(course, activities).joinToString("\n") { bar ->
+                "${bar.kind.label}: best ${bar.best?.let { "${formatBest(bar.kind, it.value)} on ${it.date}" } ?: "none"}, " +
+                    "${bar.steps.count(bar::done)} of ${bar.steps.size} steps, next ${bar.next?.let { "${formatStep(bar.kind, it.value)} by ${it.date}" } ?: "none"}"
+            }
     }
 
     val today get() = now().first
@@ -275,7 +265,7 @@ class AppState(
         activities.addAll(after)
         save()
         // Everything would be new the first time, so there is nothing to compare.
-        moved = if (before.isEmpty()) emptyList() else moved(goals, before, after)
+        moved = if (before.isEmpty()) emptyList() else moved(bars(course(plans, goal, before, today), before), bars(course, after))
         if (moved.isNotEmpty() && screen == Screen.Home) open(Screen.WhatMoved)
         when (new.size) {
             0 -> "No new activities."
@@ -305,5 +295,5 @@ class AppState(
         }
     }
 
-    private fun save() = storage.save(Saved(plans.toList(), activities.toList(), profile, goals, undo))
+    private fun save() = storage.save(Saved(plans.toList(), activities.toList(), profile, goal, undo, version = SAVED_VERSION))
 }

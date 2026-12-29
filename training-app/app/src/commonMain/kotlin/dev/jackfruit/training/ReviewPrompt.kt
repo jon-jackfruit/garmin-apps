@@ -12,6 +12,7 @@ import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 import kotlin.math.roundToInt
 
 // Everything an AI chat needs to review the training. It knows nothing about the app or the user, so the text has to stand alone.
@@ -35,7 +36,7 @@ Step 1: your first reply. Do not write a plan yet.
 - Tell me in a few short points what stands out in my recent training: how much I do, how steady it is, how hard, how it compares with what was planned, and how it sits against my goal. Base this on the data below, and say so when the data is too thin to tell.
 - Then ask me the questions that would most change the plan, 8 at most, in one numbered list. Cover what the data cannot show: injuries, pain or illness, how sessions have felt, why sessions were missed or changed, which days and how much time I have, holidays or races coming up, and whether the goal is still right. Skip anything already answered below.
 
-Step 2: discuss. Wait for my answers. Ask a follow-up if something important is still unclear. Then describe the plan you suggest in plain words: the shape of the weeks, the main sessions, how the load builds, and what changes from the current plan and why. Suggest one to three milestones on the way to my goal, such as a time trial or a long run of a certain distance, each with a date. Check that what the app thinks my goal takes (the aims in part 2) fits the plan, and suggest changes if it does not. Ask whether I agree, and adjust it until I do.
+Step 2: discuss. Wait for my answers. Ask a follow-up if something important is still unclear. Then describe the plan you suggest in plain words: the shape of the weeks, the main sessions, how the load builds, and what changes from the current plan and why. Include one or two checks on the way to my goal, such as a time trial, each with a time to beat. Ask whether I agree, and adjust it until I do.
 
 Step 3: the final reply. Only when I have said that I agree, send the plan in the format in part 7.
 
@@ -60,16 +61,6 @@ private const val EXAMPLE = """{
   "summary": "Two or three sentences on what the plan does and why.",
   "startDate": "2030-01-07",
   "goal": {"race": "10K", "time": "50:00", "date": "2030-04-07"},
-  "aims": [
-    {"what": "Fastest 5K", "time": "24:00"},
-    {"what": "Longest run", "km": 14},
-    {"what": "Running in a week", "km": 35},
-    {"what": "Strength", "perWeek": 2, "weeks": 4}
-  ],
-  "milestones": [
-    {"what": "Fastest 5K", "time": "25:30", "date": "2030-02-10"},
-    {"what": "Longest run", "km": 12, "date": "2030-02-24"}
-  ],
   "sessions": [
     {"id": "easy-40", "name": "Easy run 40 min", "sport": "Running", "note": "You should be able to talk.", "steps": [
       {"type": "work", "minutes": 40, "zone": 2}
@@ -81,6 +72,11 @@ private const val EXAMPLE = """{
         {"type": "rest", "seconds": 90}
       ]},
       {"type": "cooldown", "minutes": 5, "zone": 1}
+    ]},
+    {"id": "trial-5k", "name": "5K time trial", "sport": "Running", "aim": {"distance": "5K", "time": "24:30"}, "steps": [
+      {"type": "warmup", "minutes": 15, "zone": 2},
+      {"type": "work", "metres": 5000},
+      {"type": "cooldown", "minutes": 10, "zone": 1}
     ]},
     {"id": "strength-a", "name": "Strength A", "sport": "Strength", "steps": [
       {"type": "warmup", "minutes": 5},
@@ -94,7 +90,8 @@ private const val EXAMPLE = """{
     {"date": "2030-01-08", "day": "Tue", "session": "easy-40"},
     {"date": "2030-01-10", "day": "Thu", "session": "intervals-5x400"},
     {"date": "2030-01-11", "day": "Fri", "session": "strength-a"},
-    {"date": "2030-01-15", "day": "Tue", "session": "easy-40"}
+    {"date": "2030-01-15", "day": "Tue", "session": "easy-40"},
+    {"date": "2030-01-20", "day": "Sun", "session": "trial-5k"}
   ]
 }"""
 
@@ -103,20 +100,13 @@ private const val RULES = """The whole plan:
 - "name" is a short name for the plan, and "summary" is optional.
 - "startDate" is the first day the new plan covers, as YYYY-MM-DD. It is today or later.
 - "goal" is only for a change to my race goal that I agreed to. Otherwise leave it out. "race" is one of "5K", "10K", "Half marathon" or "Marathon", "time" is the time to beat as "mm:ss" or "h:mm:ss", and "date" is the race day.
-- "aims" is only for changes we agreed to what my race goal takes. Otherwise leave it out. It replaces all the aims in part 2, so list the ones that stay too, one for each thing at most, and only times for distances shorter than the race.
-- "milestones" is for steps on the way that we agreed, each with a "date" to reach it by. It replaces the milestones in part 2 that are still to come, so list the ones that stay too. Leave it out if nothing changes. The app shows them on its goal page. It does not add a session for them, so put the time trial or long run itself in "sessions" and "calendar" as well, on the same date.
-
-Each line in "aims" and "milestones" has a "what", with its value:
-- "Fastest 1 km", "Fastest 5K", "Fastest 10K", "Fastest half marathon" or "Fastest marathon", with "time", the time to beat as "mm:ss" or "h:mm:ss".
-- "Longest run" or "Running in a week", with "km".
-- "Hours in a week", for all sports together, with "hours".
-- "Strength", with "perWeek" for the sessions a week and "weeks" for how many weeks in a row.
 
 "sessions" lists each different session once, however often it is used:
 - "id" is a short code of your own, different for each session.
 - "name" is what the watch shows, 40 characters at most.
 - "sport" is "Running", "Cycling" or "Strength". The app has no other sports.
 - "note" is optional advice for the whole session.
+- "aim" is optional and only for running: the time to beat in a time trial or race. "distance" is one of "1 km", "5K", "10K", "Half marathon" or "Marathon", and "time" is "mm:ss" or "h:mm:ss". The app works out every other step on the way, such as longer runs and bigger weeks, from the sessions themselves.
 - "steps" has at least one step. The watch takes about 50 at most, counting each step inside a repeat once, plus one for the repeat.
 
 Each step:
@@ -149,7 +139,7 @@ fun reviewPrompt(data: Saved, today: LocalDate): String = buildString {
     append(TASK)
     appendLine("\n# 2. Today and my goal\n")
     appendLine("Today is ${today.full()} ($today). Weeks run from Monday to Sunday. Distances are in kilometres and weights in kilograms.")
-    goal(data, today)
+    goal(data.goal, data.activities, today)
     appendLine("\n# 3. What I did, and what was planned\n")
     history(data.activities, scheduled, from, today)
     appendLine("\n# 4. My current plan from today on\n")
@@ -166,31 +156,21 @@ fun reviewPrompt(data: Saved, today: LocalDate): String = buildString {
     append(RULES)
 }
 
-private fun StringBuilder.goal(data: Saved, today: LocalDate) {
-    val race = data.goals.race
+private fun StringBuilder.goal(race: RaceGoal?, activities: List<Activity>, today: LocalDate) {
     if (race == null) {
         appendLine("\nI have not set a race goal in the app. Ask me what I am training for.")
     } else {
         val days = today.daysUntil(race.date)
         appendLine("\nMy goal: ${raceTitle(race.metres)} in under ${formatClock(race.seconds)} on ${race.date.full()} (${race.date}), " +
             if (days < 0) "which has passed. Ask me what comes next." else "$days days from now.")
-        prediction(race.metres, data.activities)?.let {
+        prediction(race.metres, activities)?.let {
             appendLine("My best at a shorter distance points to about ${formatClock(it)} for this race, or slower (Riegel's formula, which is often too hopeful for a marathon).")
         }
     }
-    if (data.goals.milestones.isNotEmpty()) {
-        appendLine("\nMy milestones on the way:")
-        data.goals.milestones.forEach { appendLine("- ${describe(it.what)}, by ${it.date}") }
-    }
-    val bars = bars(data.goals, data.activities).filter { it.best != null || it.need != null }
-    if (bars.isEmpty()) return
+    val bests = bars(null, activities)
+    if (bests.isEmpty()) return
     appendLine("\nMy bests in the app, over all the history it has. A fastest time is the quickest stretch anywhere in a run, not always a race.")
-    if (race != null) appendLine("\"Aim\" is roughly what the app thinks the goal takes, by rules of thumb, partly changed by me.")
-    bars.forEach { bar ->
-        val kind = bar.track.kind
-        val best = bar.marks.lastOrNull()?.let { "${formatBest(kind, it.value)}${if (kind == Kind.Strength) " in a row" else ""} (${it.date})" } ?: "none yet"
-        appendLine("- ${bar.track.label}: $best" + (bar.need?.let { ". Aim: ${formatStep(kind, it).replaceFirstChar(Char::lowercase)}" } ?: ""))
-    }
+    bests.forEach { bar -> bar.best?.let { appendLine("- ${bar.kind.label}: ${formatBest(bar.kind, it.value)} (${it.date})") } }
 }
 
 private fun StringBuilder.history(activities: List<Activity>, scheduled: List<Scheduled>, from: LocalDate, today: LocalDate) {
@@ -240,7 +220,7 @@ private fun km(metres: Double) = "${(metres / 10).roundToInt() / 100.0} km"
 
 private fun activity(a: Activity): String {
     val sport = sportOf(a)
-    val fastest = a.fastest.orEmpty().entries.sortedBy { it.key }.joinToString { "${raceName(it.key)} ${formatClock(it.value)}" }
+    val fastest = a.fastest.orEmpty().entries.sortedBy { it.key }.joinToString { "${raceTitle(it.key)} ${formatClock(it.value)}" }
     val main = listOfNotNull(
         a.metres?.takeIf { it > 0 }?.let(::km),
         a.seconds?.let { formatClock(it.roundToInt()) },
@@ -262,8 +242,6 @@ private fun activity(a: Activity): String {
         // One lap only repeats the totals.
         if (laps.size < 2) "" else "\n  Laps: ${shown.joinToString("; ")}${if (laps.size > MOST_LAPS) "; and ${laps.size - MOST_LAPS} more" else ""}"
 }
-
-private fun raceName(metres: Int) = if (metres == 1_000) "1 km" else raceTitle(metres)
 
 private fun StringBuilder.currentPlan(upcoming: List<Scheduled>) {
     if (upcoming.isEmpty()) {
@@ -324,12 +302,13 @@ fun asJson(items: List<Scheduled>): Pair<List<String>, List<String>> {
     val sessions = mutableListOf<String>()
     val calendar = items.map { s ->
         val w = s.workout
-        val id = ids.getOrPut(listOf(w.name, w.sport, w.items, w.note)) {
+        val id = ids.getOrPut(listOf(w.name, w.sport, w.items, w.note, w.aim)) {
             val base = w.name.lowercase().map { if (it in 'a'..'z' || it in '0'..'9') it else '-' }.joinToString("").split('-').filter { it.isNotEmpty() }.joinToString("-").ifEmpty { "session" }
             val id = generateSequence(1) { it + 1 }.map { if (it == 1) base else "$base-v$it" }.first { it !in ids.values }
             sessions += buildJsonObject {
                 put("id", id); put("name", w.name); put("sport", w.sport.label)
                 w.note?.let { put("note", it) }
+                w.aim?.let { aim -> putJsonObject("aim") { put("distance", raceTitle(aim.metres)); put("time", formatClock(aim.seconds)) } }
                 putJsonArray("steps") {
                     w.items.forEach { item ->
                         when (item) {

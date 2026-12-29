@@ -89,6 +89,10 @@ data class Step(
 @Serializable
 data class Repeat(val times: Int, val steps: List<Step>) : Item
 
+/** A time to beat over a race distance, for a time trial or a race. [metres] is one of the distances in [Kind]. */
+@Serializable
+data class Aim(val metres: Int, val seconds: Int)
+
 /** [week] counts from 0 and [day] is a weekday, with Monday as 1. [id] is unique within its plan. [note] is advice shown in the app. */
 @Serializable
 data class Workout(
@@ -101,4 +105,5 @@ data class Workout(
     val minutes: Int,
     val metres: Int,
     val note: String? = null,
+    val aim: Aim? = null,
 )

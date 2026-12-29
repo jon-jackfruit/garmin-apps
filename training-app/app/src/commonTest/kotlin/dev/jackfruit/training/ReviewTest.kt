@@ -8,7 +8,6 @@ import kotlinx.datetime.plus
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
-import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 class ReviewTest {
@@ -69,8 +68,9 @@ class ReviewTest {
         val prompt = reviewPrompt(Saved(), monday)
         val example = prompt.substringAfter("```json\n").substringBefore("\n```").replace(EXAMPLE_NAME, "Real")
         val new = ready(example, LocalDate(2030, 1, 1))
-        assertEquals(4, new.sessions.size)
-        assertEquals(NewGoal(10_000, 3_000, LocalDate(2030, 4, 7)), new.goal)
+        assertEquals(5, new.sessions.size)
+        assertEquals(Aim(5_000, 1_470), new.sessions.last().aim)
+        assertEquals(RaceGoal(10_000, 3_000, LocalDate(2030, 4, 7)), new.goal)
     }
 
     @Test fun aNewPlanKeepsThePastAndReplacesTheRest() {
@@ -95,37 +95,15 @@ class ReviewTest {
         assertTrue("in the past" in assertIs<Reply.Problem>(readReply(reply(plan("First 5K").all()), LocalDate(2028, 1, 1))).message!!)
     }
 
-    @Test fun aNewGoalKeepsNeedsSetByHand() {
-        val mine = Achievement(Track(Kind.LongestRun), 40_000)
-        val needs = suggestedNeeds(MARATHON_METRES, 12_600).filter { it.track != mine.track } + mine
-        val goals = Goals(RaceGoal(MARATHON_METRES, 12_600, LocalDate(2027, 10, 10), needs))
-        val text = """"goal": {"race": "Marathon", "time": "3:45:00", "date": "2027-10-10"},"""
-        val goal = assertNotNull(ready(reply(plan("First 5K").all(), goal = text)).goal)
-        assertTrue(goals.changesTo(goal))
-        assertEquals(13_500, goals.with(goal).race!!.seconds)
-        assertEquals(40_000, goals.with(goal).need(mine.track))
-        assertTrue(!goals.with(goal).changesTo(goal))
-    }
-
-    @Test fun milestonesAndAimsReachTheGoalPage() {
-        val race = RaceGoal(HALF_METRES, 7_800, LocalDate(2027, 3, 6), suggestedNeeds(HALF_METRES, 7_800))
-        val old = Milestone(Achievement(Track(Kind.LongestRun), 8_000), LocalDate(2026, 12, 20))
-        val goals = Goals(race, milestones = listOf(old))
+    @Test fun aTimeToBeatReachesThePlan() {
         val trial = Template("10K time trial", "", Sport.Run, listOf(Step(Phase.Work, Length.Metres(10_000))))
-        val (plan, _) = plan("First 5K").let { it.with(draft(it, LocalDate(2027, 2, 14), trial)) }
-        val text = """"milestones": [{"what": "Fastest 10K", "time": "1:05:00", "date": "2027-02-14"}], "aims": [{"what": "Longest run", "km": 16}],"""
-        val new = ready(reply(plan.all(), goal = text))
-        val changed = goals.with(new)
-        val sub65 = Achievement(Track(Kind.Fastest10K), 3_900)
-        assertEquals(listOf(old, Milestone(sub65, LocalDate(2027, 2, 14))), changed.milestones)
-        assertEquals(race.copy(needs = listOf(Achievement(Track(Kind.LongestRun), 16_000))), changed.race)
-        assertEquals("10K in under 1:05:00", describe(sub65))
-        // The time trial shows where the plan leads.
-        val planned = asDone(new.toPlan(1, 0).all(), emptyList(), monday, race.date, changed.milestones)
-        assertEquals(LocalDate(2027, 2, 14), bar(sub65.track, changed, emptyList(), planned).plannedDate(3_900))
-        assertEquals(goals, goals.with(ready(reply(plan.all()))))
-        assertTrue("must be one of" in problem(reply(plan.all(), goal = text.replace("Fastest 10K", "Pull-ups"))).message!!)
-        assertTrue("needs \"km\"" in problem(reply(plan.all(), goal = text.replace("\"km\": 16", "\"weeks\": 16"))).message!!)
+        val (plan, _) = plan("First 5K").let { it.with(draft(it, LocalDate(2027, 2, 14), trial).copy(aim = Aim(10_000, 3_900))) }
+        val text = reply(plan.all())
+        val new = ready(text).toPlan(1, 0)
+        assertEquals(plan.workouts.mapNotNull { it.aim }, new.workouts.mapNotNull { it.aim })
+        assertEquals("Aim: 10K in under 1:05:00", describe(new.workouts.firstNotNullOf { it.aim }))
+        assertTrue("must be one of" in problem(text.replace("\"distance\":\"10K\"", "\"distance\":\"12K\"")).message!!)
+        assertTrue("not a likely time" in problem(text.replace("1:05:00", "1:05")).message!!)
     }
 
     @Test fun distancesFollowMyOwnPace() {
@@ -140,8 +118,8 @@ class ReviewTest {
         val laps = listOf(Lap(1000.0, 330.0, 150), Lap(200.0, 90.0, 120, "rest"))
         val run = Activity("a", "a", LocalDateTime(2027, 1, 12, 8, 0), "RUNNING", 5_000.0, 1_700.0, 148, workout = "Easy run", fastest = mapOf(1_000 to 320), laps = laps)
         val old = run.copy(id = "b", start = LocalDateTime(today.minus(100, DateTimeUnit.DAY), run.start.time), workout = "Long ago")
-        val goals = Goals(RaceGoal(10_000, 3_000, today.plus(60, DateTimeUnit.DAY), suggestedNeeds(10_000, 3_000)))
-        val prompt = reviewPrompt(Saved(listOf(plan("5K to 10K")), listOf(run, old), Profile(bodyWeight = 72.5), goals), today)
+        val goal = RaceGoal(10_000, 3_000, today.plus(60, DateTimeUnit.DAY))
+        val prompt = reviewPrompt(Saved(listOf(plan("5K to 10K")), listOf(run, old), Profile(bodyWeight = 72.5), goal), today)
         listOf(
             "Today is Thu 14 January 2027", "10K in under 50:00", "60 days from now", "2027-01-12 PLANNED Running: ",
             "2027-01-12 DONE Running (\"Easy run\"): 5.0 km, 28:20, 5:40 /km, average heart rate 148",

@@ -52,9 +52,45 @@ data class Saved(
     val plans: List<Plan> = emptyList(),
     val activities: List<Activity> = emptyList(),
     val profile: Profile = Profile(),
-    val goals: Goals = Goals(),
+    val goal: RaceGoal? = null,
     val undo: Undo? = null,
+    /** Only read, never written. See [upgraded]. */
+    val goals: OldGoals? = null,
+    val version: Int = 0,
 )
+
+const val SAVED_VERSION = 1
+
+/** How goals were saved until build 33. Milestones with a time now belong to the session on that day, and the rest comes from the plans. */
+@Serializable
+data class OldGoals(val race: RaceGoal? = null, val milestones: List<OldMilestone> = emptyList())
+@Serializable
+data class OldMilestone(val what: OldAchievement, val date: LocalDate)
+@Serializable
+data class OldAchievement(val track: OldTrack, val value: Int)
+@Serializable
+data class OldTrack(val kind: String)
+
+/** Moves what an older build saved to where it is kept now. */
+fun Saved.upgraded(): Saved = if (version >= SAVED_VERSION) this else copy(
+    plans = plans.withAims(goals), goal = goal ?: goals?.race, goals = null,
+    undo = undo?.let { it.copy(plans = it.plans.withAims(it.goals), goal = it.goal ?: it.goals?.race, goals = null) },
+    version = SAVED_VERSION,
+)
+
+private fun List<Plan>.withAims(goals: OldGoals?): List<Plan> {
+    var plans = map { plan ->
+        val s = plan.spec
+        if (s.goal != Goal.Time || s.sport != Sport.Run) plan
+        else plan.copy(workouts = plan.workouts.map { if (it.week == s.weeks - 1 && it.name.startsWith("Goal")) it.copy(aim = Aim(exactRace(s.raceMetres), s.target)) else it })
+    }
+    goals?.milestones?.forEach { m ->
+        val metres = Kind.entries.firstOrNull { it.timed && it.name == m.what.track.kind }?.metres ?: return@forEach
+        val run = plans.flatMap { p -> p.workouts.filter { p.date(it) == m.date && it.sport == Sport.Run }.map { Scheduled(p, it) } }.maxByOrNull { it.workout.metres } ?: return@forEach
+        plans = plans.map { p -> if (p !== run.plan) p else p.copy(workouts = p.workouts.map { if (it === run.workout) it.copy(aim = Aim(metres, m.what.value)) else it }) }
+    }
+    return plans
+}
 
 interface Storage {
     fun load(): Saved

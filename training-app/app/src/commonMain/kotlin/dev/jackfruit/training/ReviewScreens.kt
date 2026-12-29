@@ -35,7 +35,6 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
-import kotlinx.datetime.LocalDate
 
 private val colors @Composable get() = MaterialTheme.colorScheme
 private val type @Composable get() = MaterialTheme.typography
@@ -125,15 +124,14 @@ fun NewPlanScreen(state: AppState, new: NewPlan) {
     val plan = remember { new.toPlan(0, 0, pace) }
     val weeks = remember { weeklyMinutes(state.plans, plan, withReview(state.plans, new, 0, 0, pace)) }
     val avoid = remember { toAvoid(new, state.profile) }
-    val goals = remember { state.goals.with(new) }
-    val changesGoals = remember { goals != state.goals }
-    var useGoals by rememberSaveable { mutableStateOf(true) }
+    val goal = remember { new.goal?.takeIf { it != state.goal } }
+    var useGoal by rememberSaveable { mutableStateOf(true) }
     var open by remember { mutableStateOf<Int?>(null) }
     SubScreen(
         state, "The new plan",
         bottomBar = {
             BottomButton {
-                Button({ state.use(new, changesGoals && useGoals) }, Modifier.fillMaxWidth()) { Text(if (changesGoals && useGoals) "Use this plan and goals" else "Use this plan") }
+                Button({ state.use(new, goal != null && useGoal) }, Modifier.fillMaxWidth()) { Text(if (goal != null && useGoal) "Use this plan and goal" else "Use this plan") }
             }
         },
     ) { modifier ->
@@ -154,27 +152,15 @@ fun NewPlanScreen(state: AppState, new: NewPlan) {
                     )
                 }
             }
-            if (changesGoals) item {
-                val race = goals.race
-                val old = state.goals.race
+            if (goal != null) item {
                 OutlinedCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                    Row(Modifier.toggleable(useGoals, role = Role.Switch) { useGoals = it }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.toggleable(useGoal, role = Role.Switch) { useGoal = it }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f).padding(end = 12.dp), Arrangement.spacedBy(4.dp)) {
-                            Text("Update my goals too", style = type.titleMedium)
-                            if (race != null && state.goals.changesTo(new.goal)) {
-                                Text(title(race.metres, race.seconds, race.date), style = type.bodyLarge)
-                                Quiet(old?.let { "Now: ${title(it.metres, it.seconds, it.date)}" } ?: "You have no goal set now.")
-                            }
-                            if (goals.milestones != state.goals.milestones) {
-                                Quiet("Milestones on the way")
-                                goals.milestones.filter { it.date >= new.start }.forEach { Text("${describe(it.what)}, ${it.date.short()}", style = type.bodyLarge) }
-                            }
-                            if (race != null && race.needs != old?.needs) {
-                                Quiet("What the goal needs")
-                                race.needs.forEach { Text(describe(it), style = type.bodyLarge) }
-                            }
+                            Text("Change my goal too", style = type.titleMedium)
+                            Text(title(goal), style = type.bodyLarge)
+                            Quiet(state.goal?.let { "Now: ${title(it)}" } ?: "You have no goal set now.")
                         }
-                        Switch(useGoals, null)
+                        Switch(useGoal, null)
                     }
                 }
             }
@@ -191,7 +177,7 @@ fun NewPlanScreen(state: AppState, new: NewPlan) {
                         supportingContent = {
                             Column {
                                 Text(summary(w))
-                                if (open == w.id) Text(listOfNotNull(outline(w.items, w.sport), w.note).joinToString("\n"), Modifier.padding(top = 8.dp))
+                                if (open == w.id) Text(listOfNotNull(outline(w.items, w.sport), w.aim?.let(::describe), w.note).joinToString("\n"), Modifier.padding(top = 8.dp))
                             }
                         },
                         leadingContent = { AppIcon(icon(w.sport), w.sport.label) },
@@ -205,4 +191,4 @@ fun NewPlanScreen(state: AppState, new: NewPlan) {
 }
 
 private fun sessions(n: Int) = if (n == 1) "1 session" else "$n sessions"
-private fun title(metres: Int, seconds: Int, date: LocalDate) = "${goalTitle(RaceGoal(metres, seconds, date, emptyList()))}, ${date.short()} ${date.year}"
+private fun title(goal: RaceGoal) = "${goalTitle(goal)}, ${goal.date.short()} ${goal.date.year}"

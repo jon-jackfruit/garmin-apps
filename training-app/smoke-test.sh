@@ -66,6 +66,11 @@ tap "Repeat every week"; shot add-weekly
 tap "Add [0-9]* sessions"
 shot week-with-strength
 tap "Strength for runners"; shot strength-workout
+# One exercise: its sets and weight, then another in its place.
+tap "Edit session"; shot strength-edit
+tap "Goblet squat"; tap "More: Sets"; tap "More: Weight"; shot strength-exercise
+tap "Change"; shot strength-pick; tap "Squat"; shot strength-changed
+tap "Done"; tap "Back"; tap "Discard"
 # CI turns animations off, so turn them on here to see that the figure moves.
 adb shell settings put global animator_duration_scale 1
 tap "Romanian deadlift"; shot how-to
@@ -82,12 +87,11 @@ for kilos in 10 16; do tap "Dumbbell weight"; adb shell input text $kilos; tap "
 shot profile
 adb shell input swipe 500 1300 500 300; sleep 2; shot profile-more
 tap "Back"; shot build-strength
-# The new dumbbells should be used straight away.
-tap "Goblet squat"; tap "Back"
+adb shell input swipe 500 1500 500 700 2000; sleep 2; shot build-more
 tap "Swap"; shot build-swapped
+adb shell input swipe 500 700 500 1700 2000; sleep 2
 tap "Conditioning"; tap "45 min"; shot build-conditioning
-tap "Strength"; tap "Use this"; shot build-edit
-tap "Add to plan"; tap "Full-body strength"; shot built
+tap "Strength"; tap "Add to plan"; tap "Full-body strength"; shot built
 tap "Back"
 tap "Send to watch"; shot send
 adb shell input keyevent BACK; sleep 2
@@ -128,21 +132,17 @@ tap "Distance"; tap "Months"; shot progress-months
 tap "Days"; tap "Hours"; shot progress-days
 tap "Weeks"
 
-# Set a goal, change one of its needs, then look at the bars and add an achievement.
+# Set a goal, then look at the steps and weeks that come from the plan.
 tap "Goals"; shot goals-none
 tap "Set a goal"; shot goal-new
 tap "Half marathon"; tap "Marathon"; tap "Faster"; shot goal-marathon
-tap "32 km"; tap "More: At least"; tap "Change"
 tap "*2027"; shot goal-date; tap "Cancel"
 tap "Set goal"; shot goal
-tap "Show where my plans lead"; shot goal-plans-off; tap "Show where my plans lead"
-adb shell input swipe 500 1800 500 600; sleep 2; shot goal-more
-adb shell input swipe 500 600 500 1800; sleep 2
-tap "Fastest 5K"; shot category
-tap "Remove Sub 25:00"
-tap "Add a step"; shot achievement
-tap "Less: Under"; tap "Add sub*"; shot category-added
-tap "Back"; tap "Edit goal"; shot goal-edit; tap "Back"
+tap "Week 2,*"; shot goal-week
+adb shell input swipe 500 1800 500 600 2000; sleep 2; shot goal-more
+tap "Longest run"; shot steps
+tap "Next"; shot step-week
+tap "Goals"; tap "Edit goal"; shot goal-edit; tap "Back"
 
 # The prompt for an AI chat. Pasting it straight back should be refused, which also shows that copy and paste work.
 tap "Calendar"; tap "More"; tap "Review with an AI chat"; shot review
@@ -167,22 +167,20 @@ adb shell am start -W -n $app/.DemoActivity
 sleep 5
 tap "Goals"; shot demo-goal
 tap "History"; tap "Update from watch"; tap "Update"; shot demo-moved
-tap "See the goal"; shot demo-goal-after
+tap "See your goals"; shot demo-goal-after
 
 # A reply from a chat, used and then undone. The demo starts with it on the clipboard.
 tap "Calendar"; tap "More"; tap "Review with an AI chat"; tap "Paste the reply"; shot demo-new-plan
 adb shell input swipe 500 1500 500 900 2000; sleep 2
 tap "Tempo 3x10 min"; shot demo-new-plan-open
-tap "Use this plan and goals"; shot demo-plan-used
-tap "Goals"; shot demo-milestones; tap "34 km in one run"; shot demo-milestone-picked; tap "Sun 29 August*"; shot demo-milestone-step; tap "Back"
-tap "5K in under 19:30"; tap "Edit this milestone"; tap "Less: Under"; shot milestone-edit
-tap "Date"; shot milestone-date; tap "Cancel"
-tap "Save milestone"; tap "5K in under 19:25"; tap "Add a milestone"; tap "More: Longest run"; shot milestone-add
-tap "Add milestone"; shot milestone-added
-tap "* in one run"; tap "Edit this milestone"; tap "Remove milestone"; shot milestone-removed
-tap "Calendar"
+tap "Use this plan and goal"; shot demo-plan-used
+tap "Goals"; shot demo-weeks
+tap "Week 6,*"; tap "5K in under 19:30"; shot demo-trial-week
+tap "5K time trial"; tap "Edit session"
+adb shell input swipe 500 1500 500 500 2000; sleep 2; shot demo-aim
+tap "Back"; tap "Back"
 tap "More"; tap "My plans"; shot demo-plans; tap "Back"
 tap "More"; tap "Review with an AI chat"
 adb shell input swipe 500 1800 500 500; sleep 2
-tap "Undo the update"; shot demo-undo; tap "Undo"; tap "No plan yet"
+tap "Undo the update"; shot demo-undo; tap "Undo"; shot demo-undone
 if adb logcat -d | grep -q "FATAL EXCEPTION"; then exit 1; fi
