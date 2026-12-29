@@ -43,6 +43,7 @@ compose.resources { packageOfResClass = "dev.jackfruit.training.res" }
 android {
     namespace = "dev.jackfruit.training"
     compileSdk = 36
+    sourceSets["debug"].manifest.srcFile("src/androidDebug/AndroidManifest.xml")
     defaultConfig {
         applicationId = "dev.jackfruit.training"
         minSdk = 28
