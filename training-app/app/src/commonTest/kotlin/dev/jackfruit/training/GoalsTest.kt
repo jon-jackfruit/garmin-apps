@@ -191,6 +191,29 @@ class GoalsTest {
         assertEquals(Screen.Home, update(emptyList(), listOf(first)).first.screen)
     }
 
+    private fun planned(spec: PlanSpec, until: LocalDate? = null) =
+        Plan(1, 0, spec, monday, buildWorkouts(spec)).let { plan -> asDone(plan.workouts.map { Scheduled(plan, it) }, emptyList(), monday, until) }
+
+    @Test fun plansShowWhereTheyLead() {
+        val spec = standardPlans.first { it.name == "5K to 10K" }
+        val done = listOf(activity(-3, km = 5.0))
+        val b = bar(Track(Kind.LongestRun), Goals(), done, planned(spec))
+        assertEquals(Record(day(69), 10_000), b.plan.last()) // the last Sunday
+        assertEquals(day(69), b.plannedDate(10_000))
+        assertEquals(5_000, b.best)
+        assertEquals(1f, b.plannedFill()[b.shown.indexOf(10_000)])
+        // A race before the end of the plan only gets the sessions up to then.
+        assertTrue(bar(Track(Kind.LongestRun), Goals(), done, planned(spec, day(30))).plan.last().value < 10_000)
+        // Nothing to show once more than that has been run.
+        assertTrue(bar(Track(Kind.LongestRun), Goals(), listOf(activity(-3, km = 12.0)), planned(spec)).plan.isEmpty())
+    }
+
+    @Test fun onlyATimedPlanAimsForATime() {
+        val b = bar(Track(Kind.Fastest5K), Goals(), emptyList(), planned(standardPlans.first { it.name == "Faster 5K" }))
+        assertEquals(listOf(26 * 60 + 30), b.plan.map { it.value })
+        assertTrue(bar(Track(Kind.Fastest10K), Goals(), emptyList(), planned(standardPlans.first { it.name == "5K to 10K" })).plan.isEmpty())
+    }
+
     @Test fun words() {
         assertEquals("Sub-3 marathon", goalTitle(RaceGoal(MARATHON_METRES, 10_800, monday, emptyList())))
         assertEquals("Sub-3:30 marathon", goalTitle(RaceGoal(MARATHON_METRES, 12_600, monday, emptyList())))

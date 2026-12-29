@@ -1,6 +1,5 @@
 package dev.jackfruit.training
 
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -82,7 +81,8 @@ class AppState(
         save()
     }
 
-    val bars: List<GoalBar> by derivedStateOf { bars(goals, activities) }
+    /** The sessions still to come, as if they were done. The ones after the goal's race do not help it. */
+    val planned get() = asDone(scheduled(), activities, today, goals.race?.date)
 
     /** The goal being set. Kept here so that it survives turning the phone. */
     var goalDraft by mutableStateOf<GoalDraft?>(null)

@@ -10,7 +10,7 @@ Makes running, cycling and strength plans, sends them to a Garmin watch over USB
 4. **Send to watch** copies the next 7 or 14 days. Unplug the watch and the workouts appear in its training calendar.
 5. **Update from watch** adds new activities to the history.
 6. **Exercises** (under More) shows how to do each one, with a moving figure. In a strength session, tap an exercise to see it.
-7. **Goals** shows how close your bests are to a race time you pick, with an achievement at each step. Tap a bar for every step, or to add and remove some.
+7. **Goals** shows how close your bests are to a race time you pick, with an achievement at each step. Tap a bar for every step, or to add and remove some. A switch adds a paler part for where your plans lead.
 8. **Progress** charts what you have done and what is still planned, by day, week or month. Pinch to zoom.
 
 The phone needs a USB hub between it and the watch, and the watch's USB Mode set to MTP. Tested with a Forerunner 165 Music.

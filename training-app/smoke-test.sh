@@ -134,6 +134,7 @@ tap "Half marathon"; tap "Marathon"; tap "Faster"; shot goal-marathon
 tap "32 km"; tap "More: At least"; tap "Change"
 tap "*2027"; shot goal-date; tap "Cancel"
 tap "Set goal"; shot goal
+tap "Show where my plans lead"; shot goal-plans-off; tap "Show where my plans lead"
 adb shell input swipe 500 1800 500 600; sleep 2; shot goal-more
 adb shell input swipe 500 600 500 1800; sleep 2
 tap "Fastest 5K"; shot category
@@ -153,10 +154,9 @@ adb shell pidof $app
 adb root || true
 sleep 5; adb wait-for-device
 adb shell cmd uimode night no; sleep 2
-adb shell am start -W -n $app/.DemoActivity || { adb shell id; "$(ls -d "$ANDROID_HOME"/build-tools/*/ | tail -1)aapt" dump xmltree "$(find apk -name "*.apk" | head -1)" AndroidManifest.xml | grep -A3 "E: activity"; exit 1; }
+adb shell am start -W -n $app/.DemoActivity
 sleep 5
 tap "Goals"; shot demo-goal
 tap "History"; tap "Update from watch"; tap "Update"; shot demo-moved
-adb shell input swipe 500 1500 500 500; sleep 2; shot demo-moved-more
 tap "See the goal"; shot demo-goal-after
 if adb logcat -d | grep -q "FATAL EXCEPTION"; then exit 1; fi

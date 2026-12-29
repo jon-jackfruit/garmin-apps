@@ -2,6 +2,8 @@ package dev.jackfruit.training
 
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
 import kotlinx.datetime.minus
 import kotlinx.serialization.Serializable
 import kotlin.math.floor
@@ -53,9 +55,12 @@ data class Achievement(val track: Track, val value: Int)
 @Serializable
 data class RaceGoal(val metres: Int, val seconds: Int, val date: LocalDate, val needs: List<Achievement>)
 
-/** [added] and [removed] are the user's changes to the usual achievements. */
+/** [added] and [removed] are the user's changes to the usual achievements. [showPlans] also marks where the plans lead. */
 @Serializable
-data class Goals(val race: RaceGoal? = null, val added: List<Achievement> = emptyList(), val removed: List<Achievement> = emptyList()) {
+data class Goals(
+    val race: RaceGoal? = null, val added: List<Achievement> = emptyList(), val removed: List<Achievement> = emptyList(),
+    val showPlans: Boolean = true,
+) {
     fun need(track: Track) = race?.needs?.firstOrNull { it.track == track }?.value
 
     fun adding(a: Achievement) = copy(added = (added - a) + a, removed = removed - a)
@@ -117,8 +122,11 @@ fun weeksInARow(track: Track, activities: List<Activity>, today: LocalDate): Int
 
 // --- Bars ---
 
-/** One line on the goal page. [steps] is easiest first. [need] is what the goal asks for, if it does. */
-class GoalBar(val track: Track, val marks: List<Record>, val steps: List<Int>, val need: Int?) {
+/**
+ * One line on the goal page. [steps] is easiest first. [need] is what the goal asks for, if it does.
+ * [plan] is the bests to come if the planned sessions are done.
+ */
+class GoalBar(val track: Track, val marks: List<Record>, val steps: List<Int>, val need: Int?, val plan: List<Record> = emptyList()) {
     private val kind = track.kind
     val best = marks.lastOrNull()?.value
     fun done(step: Int, value: Int? = best) = value != null && kind.meets(value, step)
@@ -127,6 +135,11 @@ class GoalBar(val track: Track, val marks: List<Record>, val steps: List<Int>, v
     /** The next achievement, or null when everything is done. */
     val next = steps.firstOrNull { !done(it) }
     fun date(step: Int): LocalDate? = marks.firstOrNull { kind.meets(it.value, step) }?.date
+
+    /** A plan that aims for 25:00 is enough for "under 25:00". */
+    private fun aim(value: Int) = if (kind.timed) value - 1 else value
+    fun plannedDate(step: Int): LocalDate? = plan.firstOrNull { kind.meets(aim(it.value), step) }?.date
+    fun plannedFill(): List<Float> = plan.lastOrNull()?.let { fill(aim(it.value)) } ?: fill()
 
     /** The achievements marked on the bar, which ends at what the goal needs. The ones left out are far behind or between the next few and the goal. */
     val shown: List<Int> = run {
@@ -156,22 +169,37 @@ class GoalBar(val track: Track, val marks: List<Record>, val steps: List<Int>, v
 
 private fun Kind.easier(a: Int, than: Int) = if (timed) a > than else a < than
 
-fun bar(track: Track, goals: Goals, activities: List<Activity>): GoalBar {
+fun bar(track: Track, goals: Goals, activities: List<Activity>, planned: List<Activity> = emptyList()): GoalBar {
     val mine = goals.added.filter { it.track == track }.map { it.value }
     val hidden = goals.removed.filter { it.track == track }.map { it.value }
     val steps = (track.kind.ladder - hidden.toSet() + mine + listOfNotNull(goals.need(track))).distinct()
-    return GoalBar(track, marks(track, activities), if (track.kind.timed) steps.sortedDescending() else steps.sorted(), goals.need(track))
+    val done = marks(track, activities)
+    val plan = if (planned.isEmpty()) emptyList() else marks(track, activities + planned).filter { new -> done.isEmpty() || track.kind.better(new.value, done.last().value) }
+    return GoalBar(track, done, if (track.kind.timed) steps.sortedDescending() else steps.sorted(), goals.need(track), plan)
 }
 
 /** What the goal needs, then anything else that has a best or an achievement added by hand. Without a goal, the usual ones always show. */
-fun bars(goals: Goals, activities: List<Activity>): List<GoalBar> {
+fun bars(goals: Goals, activities: List<Activity>, planned: List<Activity> = emptyList()): List<GoalBar> {
     val usual = Kind.entries.map { if (it == Kind.Strength) usualStrength else Track(it) }
     val needed = goals.race?.needs.orEmpty().map { it.track }
     val added = goals.added.map { it.track }
-    return (needed + usual + added).distinct().map { bar(it, goals, activities) }
+    return (needed + usual + added).distinct().map { bar(it, goals, activities, planned) }
         .filter { it.need != null || it.best != null || it.track in added || goals.race == null && it.track.kind != Kind.FastestMarathon }
         .sortedWith(compareBy({ it.track.kind }, { it.track.perWeek }))
 }
+
+/** The sessions still to come, up to [until], as if they were done. Only a plan's last session promises a time: its target. */
+fun asDone(scheduled: List<Scheduled>, activities: List<Activity>, today: LocalDate, until: LocalDate?): List<Activity> =
+    stillPlanned(scheduled, activities, today).filter { until == null || it.date <= until }.map { s ->
+        val spec = s.plan.spec
+        val race = when (spec.raceMetres) { 21_100 -> HALF_METRES; 42_200 -> MARATHON_METRES; else -> spec.raceMetres }
+        val aims = spec.goal == Goal.Time && s.workout.week == spec.weeks - 1 && s.workout.name.startsWith("Goal")
+        Activity(
+            "planned", "", LocalDateTime(s.date, LocalTime(23, 59)), // after anything already done that day
+            sport = when (s.workout.sport) { Sport.Run -> "RUNNING"; Sport.Ride -> "CYCLING"; Sport.Strength -> "STRENGTH_TRAINING" },
+            metres = s.workout.metres.toDouble(), seconds = s.workout.minutes * 60.0, fastest = if (aims) mapOf(race to spec.target) else null,
+        )
+    }
 
 /** A bar that grew when new activities came in. [reached] is the hardest new achievement. */
 class Moved(val bar: GoalBar, val before: Int?, val reached: Int?)

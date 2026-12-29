@@ -42,6 +42,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -84,14 +85,16 @@ private fun TitleRow(name: String, value: String) = Row(Modifier.fillMaxWidth(),
     Text(value, style = type.titleLarge, fontWeight = FontWeight.Bold)
 }
 
-/** The bar, split at its achievements. [before] shows the part that is new in another colour. */
+/** The bar, split at its achievements. [before] shows the part that is new in another colour, and what is planned is paler. */
 @Composable
 private fun StepsBar(bar: GoalBar, height: Dp = 10.dp, before: Int? = bar.best) {
     val now = bar.fill()
+    val planned = bar.plannedFill()
     val old = bar.fill(before)
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(2.dp)) {
         bar.shown.indices.forEach { i ->
             Box(Modifier.weight(1f).height(height).clip(RoundedCornerShape(3.dp)).background(colors.surfaceContainerHighest)) {
+                if (planned[i] > now[i]) Box(Modifier.fillMaxWidth(planned[i]).fillMaxHeight().background(colors.primary.copy(alpha = 0.35f)))
                 if (now[i] > old[i]) Box(Modifier.fillMaxWidth(now[i]).fillMaxHeight().background(colors.tertiary))
                 if (old[i] > 0) Box(Modifier.fillMaxWidth(minOf(old[i], now[i])).fillMaxHeight().background(colors.primary))
             }
@@ -118,6 +121,8 @@ private fun bestText(bar: GoalBar) = bar.best?.let { formatBest(bar.track.kind, 
 @Composable
 fun GoalsScreen(state: AppState, navigation: @Composable () -> Unit) {
     val race = state.goals.race
+    val planned = state.planned
+    val all = bars(state.goals, state.activities, if (state.goals.showPlans) planned else emptyList())
     Scaffold(
         topBar = {
             TopAppBar(
@@ -128,8 +133,16 @@ fun GoalsScreen(state: AppState, navigation: @Composable () -> Unit) {
         bottomBar = navigation,
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
-            if (race == null) NoGoal(state) else GoalHeader(state, race)
-            val (needed, others) = state.bars.partition { race == null || it.need != null }
+            if (race == null) NoGoal(state) else GoalHeader(state, race, all)
+            // Without sessions to come, there is nothing to switch on.
+            if (planned.isNotEmpty()) Row(
+                Modifier.fillMaxWidth().toggleable(state.goals.showPlans, role = Role.Switch) { state.update(state.goals.copy(showPlans = it)) }.padding(top = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Show where my plans lead", Modifier.weight(1f), style = type.bodyLarge)
+                Switch(state.goals.showPlans, null)
+            }
+            val (needed, others) = all.partition { race == null || it.need != null }
             Group.entries.forEach { group ->
                 val bars = needed.filter { it.track.kind.group == group }
                 if (bars.isNotEmpty()) Heading(group.label)
@@ -150,7 +163,7 @@ private fun NoGoal(state: AppState) {
 }
 
 @Composable
-private fun GoalHeader(state: AppState, race: RaceGoal) {
+private fun GoalHeader(state: AppState, race: RaceGoal, bars: List<GoalBar>) {
     Text(goalTitle(race), style = type.headlineLarge)
     val days = state.today.daysUntil(race.date)
     Text(
@@ -164,7 +177,7 @@ private fun GoalHeader(state: AppState, race: RaceGoal) {
     )
     HorizontalDivider()
     Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), Arrangement.spacedBy(12.dp)) {
-        val needs = state.bars.filter { it.need != null }
+        val needs = bars.filter { it.need != null }
         Text("${needs.count { it.inPlace }} of ${needs.size} in place", Modifier.weight(1f), style = type.bodyMedium, fontWeight = FontWeight.Medium)
         val best = marks(Track(raceKind(race.metres)), state.activities).lastOrNull()?.value
         val guess = prediction(race.metres, state.activities)
@@ -189,13 +202,20 @@ private fun BarRow(state: AppState, bar: GoalBar) = Column(
     TitleRow(bar.track.label, bestText(bar))
     StepsBar(bar)
     StepLabels(bar)
+    planText(bar)?.let { Quiet(it) }
+}
+
+/** Such as "Plans reach 21 km by 14 March", or null if they lead no further than the best so far. */
+private fun planText(bar: GoalBar) = bar.plan.lastOrNull()?.let {
+    val best = formatBest(bar.track.kind, it.value)
+    if (bar.track.kind.timed) "Plan aims for $best on ${it.date.long()}" else "Plans reach $best by ${it.date.long()}"
 }
 
 // --- One category ---
 
 @Composable
 fun CategoryScreen(state: AppState, track: Track) {
-    val bar = bar(track, state.goals, state.activities)
+    val bar = bar(track, state.goals, state.activities, if (state.goals.showPlans) state.planned else emptyList())
     val kind = track.kind
     // A run of weeks starts again after a missed one, so what is left counts from now.
     val now = if (kind == Kind.Strength) weeksInARow(track, state.activities, state.today) else bar.best
@@ -212,13 +232,16 @@ fun CategoryScreen(state: AppState, track: Track) {
                 bar.marks.lastOrNull()?.let { "Your best, ${it.date.long()}" } ?: "It fills in when you update from your watch.",
                 style = type.bodyLarge, color = colors.onSurfaceVariant,
             )
+            planText(bar)?.let { Quiet(it, Modifier.padding(top = 4.dp)) }
             if (kind == Kind.Strength && now != bar.best) Quiet(if (now == 0) "Not on a run of weeks at the moment" else "${formatBest(kind, now ?: 0)} in a row at the moment", Modifier.padding(top = 4.dp))
             Spacer(Modifier.height(16.dp))
             ahead.asReversed().forEachIndexed { i, step ->
                 LadderRow(first = i == 0, last = false, done = false) {
                     Column(Modifier.weight(1f)) {
                         Text(formatStep(kind, step), style = type.titleMedium, fontWeight = if (step == bar.need || step == bar.next) FontWeight.Bold else null)
-                        if (now != null) Quiet(formatGap(kind, now, step))
+                        val gap = now?.let { formatGap(kind, it, step) }
+                        val planned = bar.plannedDate(step)?.let { "planned for ${it.short()}" }
+                        listOfNotNull(gap, planned).takeIf { it.isNotEmpty() }?.let { Quiet(it.joinToString(" · ").replaceFirstChar { c -> c.uppercase() }) }
                     }
                     val note = listOfNotNull("Next".takeIf { step == bar.next }, "Goal".takeIf { step == bar.need }).joinToString(" · ")
                     if (note.isNotEmpty()) Text(note, style = type.labelLarge, color = colors.primary)
