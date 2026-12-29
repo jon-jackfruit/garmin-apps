@@ -37,6 +37,25 @@ class GoalsTest {
         assertEquals(4, marks(Track(Kind.Strength, 1), done).last().value)
     }
 
+    @Test fun theTimelineFillsUpToToday() {
+        fun milestone(km: Int, n: Int) = Milestone(Achievement(Track(Kind.LongestRun), km * 1000), day(n))
+        val goals = Goals(RaceGoal(HALF_METRES, 7800, day(100), emptyList()), milestones = listOf(milestone(8, 40), milestone(12, 41)))
+        val spec = standardPlans.first()
+        val running = Plan(1, 0, spec, monday, buildWorkouts(spec))
+        val before = running.copy(id = 2, start = day(-70))
+        val old = running.copy(id = 3, start = day(-300))
+        assertEquals(day(-70), timeline(goals, emptyList(), listOf(old, running, before), day(20))!!.start)
+        val line = timeline(goals, listOf(activity(3, km = 9.0)), listOf(running), day(20))!!
+        assertEquals(listOf(true, false, false), line.points.map { it.done })
+        assertEquals(1, line.next)
+        val places = line.places(0.15f)
+        assertTrue(places.zipWithNext().all { (a, b) -> b - a > 0.149f } && places.last() == 1f, "$places")
+        assertEquals(places[0] / 2, line.filled(day(20), places), 0.001f)
+        assertEquals(places[1], line.filled(day(41), places), 0.001f)
+        assertEquals(1f, line.filled(day(200), places))
+        assertNull(timeline(Goals(), emptyList(), listOf(running), day(20)))
+    }
+
     @Test fun aTimeHasToBeUnderTheStep() {
         val exactly = bar(Track(Kind.Fastest5K), Goals(), listOf(ran(5_000, 1500)))
         assertEquals(1500, exactly.next)

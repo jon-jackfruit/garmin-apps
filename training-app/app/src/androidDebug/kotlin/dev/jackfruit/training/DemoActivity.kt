@@ -53,7 +53,7 @@ class DemoActivity : ComponentActivity() {
         val storage = object : Storage {
             override fun load() = Saved(
                 activities = before,
-                goals = Goals(RaceGoal(MARATHON_METRES, 10_800, LocalDate(2027, 10, 10), suggestedNeeds(MARATHON_METRES, 10_800))),
+                goals = Goals(RaceGoal(MARATHON_METRES, 10_800, LocalDate(2027, 10, 10), suggestedNeeds(MARATHON_METRES, 10_800)), milestones = listOf(Milestone(Achievement(Track(Kind.Fastest5K), 1230), LocalDate(2027, 4, 4)))),
             )
             override fun save(data: Saved) = Unit
         }

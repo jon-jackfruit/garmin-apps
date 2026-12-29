@@ -32,7 +32,7 @@ Fastest times are the quickest stretch anywhere in a run, pauses included. Runs 
 
 `ReviewPrompt.kt` writes the prompt and `ReviewReply.kt` reads the reply. The chat knows nothing about the app, so the prompt explains everything, including the reply format (JSON). Change the two files together: a test checks that the example in the prompt can be read.
 
-A new plan replaces every session from its start date on. If a reply has mistakes, nothing changes, and the app gives a message to send back to the chat. A reply can also change the race goal, what it needs, and the dated milestones on the Goals page, if the user leaves that switched on. The plans and goal from before the last review are kept so that it can be undone.
+A new plan replaces every session from its start date on. If a reply has mistakes, nothing changes, and the app gives a message to send back to the chat. A reply can also change the race goal, what it needs, and the dated milestones on the timeline of the Goals page, if the user leaves that switched on. The plans and goal from before the last review are kept so that it can be undone.
 
 ## Exercises
 

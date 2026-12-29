@@ -7,6 +7,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -34,6 +36,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
@@ -57,6 +60,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -66,6 +72,7 @@ import dev.jackfruit.training.res.Res
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.daysUntil
 import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.painterResource
 
 private val colors @Composable get() = MaterialTheme.colorScheme
 private val type @Composable get() = MaterialTheme.typography
@@ -133,7 +140,8 @@ fun GoalsScreen(state: AppState, navigation: @Composable () -> Unit) {
         bottomBar = navigation,
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
-            if (race == null) NoGoal(state) else GoalHeader(state, race, all)
+            val timeline = timeline(state.goals, state.activities, state.plans, state.today)
+            if (race == null) NoGoal(state, timeline) else GoalHeader(state, race, all, timeline)
             // Without sessions to come, there is nothing to switch on.
             if (planned.isNotEmpty()) Row(
                 Modifier.fillMaxWidth().toggleable(state.goals.showPlans, role = Role.Switch) { state.update(state.goals.copy(showPlans = it)) }.padding(top = 12.dp),
@@ -142,8 +150,6 @@ fun GoalsScreen(state: AppState, navigation: @Composable () -> Unit) {
                 Text("Show where my plans lead", Modifier.weight(1f), style = type.bodyLarge)
                 Switch(state.goals.showPlans, null)
             }
-            if (state.goals.milestones.isNotEmpty()) Heading("On the way")
-            state.goals.milestones.forEach { MilestoneRow(state, it) }
             val (needed, others) = all.partition { race == null || it.need != null }
             Group.entries.forEach { group ->
                 val bars = needed.filter { it.track.kind.group == group }
@@ -157,41 +163,75 @@ fun GoalsScreen(state: AppState, navigation: @Composable () -> Unit) {
     }
 }
 
+/** A bar filled up to today, with a circle for each milestone and the race. The line under it is about the one that was tapped. */
 @Composable
-private fun MilestoneRow(state: AppState, milestone: Milestone) {
-    val (what, date) = milestone
-    val reached = bar(what.track, state.goals, state.activities).date(what.value)
-    val days = state.today.daysUntil(date)
-    Row(
-        Modifier.fillMaxWidth().clickable(onClickLabel = "See every step") { state.open(Screen.Category(what.track)) }.padding(vertical = 10.dp),
-        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(describe(what), style = type.bodyLarge)
-            Quiet(
-                "${date.dayName()} ${date.long()}" + when {
-                    reached != null || days < 0 -> ""
-                    days == 0 -> ", today"
-                    days == 1 -> ", tomorrow"
-                    days < 14 -> ", $days days to go"
-                    else -> ", ${days / 7} weeks to go"
-                },
-            )
+private fun TimelineView(state: AppState, timeline: Timeline) {
+    var picked by remember(timeline.points.size) { mutableStateOf<Int?>(null) }
+    val chosen = picked ?: timeline.next
+    BoxWithConstraints(Modifier.fillMaxWidth().height(84.dp)) {
+        // Room for half a label at each end.
+        val edge = 24.dp
+        val length = maxWidth - edge * 2
+        val places = timeline.places(52.dp / length)
+        val roomy = timeline.points.size * 44 <= length.value
+        Box(Modifier.offset(edge, 20.dp).size(length, 8.dp).clip(CircleShape).background(colors.surfaceContainerHighest)) {
+            Box(Modifier.fillMaxWidth(timeline.filled(state.today, places)).fillMaxHeight().background(colors.primary))
         }
-        if (reached != null) Text("Done ${reached.short()}", style = type.labelLarge, color = colors.primary)
-        else if (days < 0) Quiet("Not reached yet")
+        timeline.points.forEachIndexed { i, point ->
+            val name = point.what?.let(::describe) ?: "Race day"
+            Column(
+                Modifier.offset(edge + length * places[i] - 24.dp).width(48.dp).clip(RoundedCornerShape(12.dp))
+                    .selectable(i == chosen, role = Role.Tab) { picked = i }
+                    .clearAndSetSemantics { contentDescription = name + if (point.done) ", done" else ""; selected = i == chosen },
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(Modifier.height(48.dp), Alignment.Center) {
+                    Box(
+                        Modifier.size(28.dp).clip(CircleShape).background(if (point.done) colors.primary else colors.surface).border(3.dp, colors.primary, CircleShape),
+                        Alignment.Center,
+                    ) {
+                        if (point.done) Icon(painterResource(Res.drawable.check), null, Modifier.size(18.dp), tint = colors.onPrimary)
+                        else if (point.what == null) Icon(painterResource(Res.drawable.flag), null, Modifier.size(16.dp), tint = colors.primary)
+                    }
+                }
+                if (roomy || i == chosen) {
+                    val color = if (i == chosen) colors.onSurface else colors.onSurfaceVariant
+                    val weight = if (i == chosen) FontWeight.Bold else null
+                    Text(point.what?.let(::shortName) ?: "Race", style = type.labelMedium, softWrap = false, color = color, fontWeight = weight)
+                    Text(point.date.short(), style = type.labelSmall, softWrap = false, color = color)
+                }
+            }
+        }
+    }
+    val point = timeline.points[chosen]
+    val track = point.what?.track ?: Track(raceKind(state.goals.race!!.metres))
+    val value = point.what?.value ?: state.goals.race!!.seconds
+    val days = state.today.daysUntil(point.date)
+    Column(Modifier.fillMaxWidth().clickable(onClickLabel = "See every step") { state.open(Screen.Category(track)) }.padding(top = 8.dp, bottom = 14.dp)) {
+        Text(point.what?.let(::describe) ?: goalTitle(state.goals.race!!), style = type.bodyLarge, fontWeight = FontWeight.Medium)
+        val reached = if (point.done) bar(track, state.goals, state.activities).date(value) else null
+        Quiet(
+            when {
+                reached != null -> "Done on ${reached.long()}"
+                days < 0 -> "Was due ${point.date.long()}, not reached yet"
+                days == 0 -> "Today"
+                days == 1 -> "Tomorrow"
+                else -> "${point.date.dayName()} ${point.date.long()}, " + if (days < 14) "$days days to go" else "${days / 7} weeks to go"
+            },
+        )
     }
 }
 
 @Composable
-private fun NoGoal(state: AppState) {
+private fun NoGoal(state: AppState, timeline: Timeline?) {
+    timeline?.let { TimelineView(state, it) }
     Text("Pick a race and a time, and see what it takes to get there.", style = type.bodyLarge, color = colors.onSurfaceVariant)
     Button(state::setGoal, Modifier.padding(top = 12.dp)) { Text("Set a goal") }
     if (state.activities.isEmpty()) Quiet("The bars fill in once you have updated from your watch, under History.", Modifier.padding(top = 12.dp))
 }
 
 @Composable
-private fun GoalHeader(state: AppState, race: RaceGoal, bars: List<GoalBar>) {
+private fun GoalHeader(state: AppState, race: RaceGoal, bars: List<GoalBar>, timeline: Timeline?) {
     Text(goalTitle(race), style = type.headlineLarge)
     val days = state.today.daysUntil(race.date)
     Text(
@@ -203,6 +243,7 @@ private fun GoalHeader(state: AppState, race: RaceGoal, bars: List<GoalBar>) {
         },
         Modifier.padding(top = 4.dp, bottom = 14.dp), style = type.bodyLarge, color = colors.onSurfaceVariant,
     )
+    timeline?.let { TimelineView(state, it) }
     HorizontalDivider()
     Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), Arrangement.spacedBy(12.dp)) {
         val needs = bars.filter { it.need != null }

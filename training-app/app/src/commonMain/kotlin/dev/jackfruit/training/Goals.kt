@@ -4,6 +4,7 @@ import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
+import kotlinx.datetime.daysUntil
 import kotlinx.datetime.minus
 import kotlinx.serialization.Serializable
 import kotlin.math.floor
@@ -225,6 +226,60 @@ fun moved(goals: Goals, before: List<Activity>, after: List<Activity>): List<Mov
     val old = marks(bar.track, before).lastOrNull()?.value
     if (bar.best == null || bar.best == old) null
     else Moved(bar, old, bar.steps.lastOrNull { bar.done(it) && !bar.done(it, old) })
+}
+
+// --- Timeline ---
+
+/** A milestone, or the race when [what] is null. */
+class Stop(val what: Achievement?, val date: LocalDate, val done: Boolean)
+
+/** The way to the goal, from the start of the training for it to the last of [points]. */
+class Timeline(val start: LocalDate, val points: List<Stop>) {
+    /** The first one still to do, or the last when all are done. */
+    val next = points.indexOfFirst { !it.done }.let { if (it < 0) points.lastIndex else it }
+
+    /** Where each point goes, from 0 to 1. They follow the dates, but stay [gap] apart so that they do not overlap. */
+    fun places(gap: Float): List<Float> {
+        val room = minOf(gap, 1f / points.size)
+        val places = points.map { share(it.date) }.toMutableList()
+        for (i in places.indices) places[i] = maxOf(places[i], (if (i == 0) 0f else places[i - 1]) + room)
+        for (i in places.indices.reversed()) places[i] = minOf(places[i], if (i == places.lastIndex) 1f else places[i + 1] - room)
+        return places
+    }
+
+    /** How far the bar is filled on [today]. It reaches a point on its date, even when that point was moved a little. */
+    fun filled(today: LocalDate, places: List<Float>): Float {
+        val dates = listOf(start) + points.map { it.date }
+        val at = listOf(0f) + places
+        val from = dates.indexOfLast { it <= today }
+        if (from < 0) return 0f
+        if (from == dates.lastIndex) return 1f
+        return at[from] + (at[from + 1] - at[from]) * dates[from].daysUntil(today) / dates[from].daysUntil(dates[from + 1])
+    }
+
+    private fun share(date: LocalDate) = start.daysUntil(date).toFloat() / start.daysUntil(points.last().date)
+}
+
+/** Null without a goal or milestones. It starts with the plans now running, and those that led straight into them. */
+fun timeline(goals: Goals, activities: List<Activity>, plans: List<Plan>, today: LocalDate): Timeline? {
+    val milestones = goals.milestones.map { Stop(it.what, it.date, bar(it.what.track, goals, activities).done(it.what.value)) }
+    val race = goals.race?.let { Stop(null, it.date, bar(Track(raceKind(it.metres)), goals, activities).done(it.seconds)) }
+    val points = (milestones + listOfNotNull(race)).sortedBy { it.date }
+    if (points.isEmpty()) return null
+    var start = today
+    plans.sortedByDescending { it.end }.forEach { if (it.start < start && it.end >= start.minus(7, DateTimeUnit.DAY)) start = it.start }
+    return Timeline(minOf(start, points.first().date.minus(7, DateTimeUnit.DAY)), points)
+}
+
+/** A few letters for under a point, such as "10K" or "16 km". */
+fun shortName(a: Achievement): String = when (a.track.kind) {
+    Kind.LongestRun, Kind.WeekDistance -> tenths(a.value)
+    Kind.WeekHours -> "${formatMark(Kind.WeekHours, a.value, false)} h"
+    Kind.Strength -> "${a.value} wk"
+    Kind.Fastest1K -> "1 km"
+    Kind.FastestHalf -> "Half"
+    Kind.FastestMarathon -> "Full"
+    else -> raceTitle(a.track.kind.metres)
 }
 
 // --- What a race needs ---
