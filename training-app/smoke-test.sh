@@ -132,7 +132,7 @@ tap "Goals"; shot goals-none
 tap "Set a goal"; shot goal-new
 tap "Half marathon"; tap "Marathon"; tap "Faster"; shot goal-marathon
 tap "32 km"; tap "More: At least"; tap "Change"
-tap "20*2027"; shot goal-date; tap "Cancel"
+tap "*2027"; shot goal-date; tap "Cancel"
 tap "Set goal"; shot goal
 adb shell input swipe 500 1800 500 600; sleep 2; shot goal-more
 adb shell input swipe 500 600 500 1800; sleep 2
