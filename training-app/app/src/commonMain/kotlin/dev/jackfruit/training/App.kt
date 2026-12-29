@@ -50,6 +50,10 @@ fun App(state: AppState, colors: ColorScheme, copyReport: () -> Unit) {
             is Screen.BuildSession -> BuildSessionScreen(state, screen.date)
             Screen.Exercises -> ExercisesScreen(state)
             is Screen.HowTo -> HowToScreen(state, screen.exercise)
+            is Screen.Category -> CategoryScreen(state, screen.track)
+            is Screen.AddAchievement -> AddAchievementScreen(state, screen.track)
+            Screen.SetGoal -> SetGoalScreen(state)
+            Screen.WhatMoved -> WhatMovedScreen(state)
         }
     }
 }
@@ -65,6 +69,10 @@ private fun Home(state: AppState, copyReport: () -> Unit) {
                 { AppIcon(Res.drawable.calendar_month) }, label = { Text("Calendar") },
             )
             NavigationBarItem(
+                state.tab == Tab.Goals, { state.tab = Tab.Goals },
+                { AppIcon(Res.drawable.flag) }, label = { Text("Goals") },
+            )
+            NavigationBarItem(
                 state.tab == Tab.Progress, { state.tab = Tab.Progress },
                 { AppIcon(Res.drawable.bar_chart) }, label = { Text("Progress") },
             )
@@ -76,6 +84,7 @@ private fun Home(state: AppState, copyReport: () -> Unit) {
     }
     when (state.tab) {
         Tab.Calendar -> CalendarScreen(state, navigation, copyReport) { open(WatchTask.Send) }
+        Tab.Goals -> GoalsScreen(state, navigation)
         Tab.Progress -> ProgressScreen(state, navigation)
         Tab.History -> HistoryScreen(state, navigation) { open(WatchTask.Fetch) }
     }

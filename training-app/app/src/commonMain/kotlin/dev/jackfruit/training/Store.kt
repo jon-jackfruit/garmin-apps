@@ -36,10 +36,17 @@ data class Activity(
     val calories: Int? = null,
     val sets: Int = 0,
     val workout: String? = null,
+    /** Seconds for the fastest stretch of each race distance, in metres. Null if it has not been read from the file. */
+    val fastest: Map<Int, Int>? = null,
 )
 
 @Serializable
-data class Saved(val plans: List<Plan> = emptyList(), val activities: List<Activity> = emptyList(), val profile: Profile = Profile())
+data class Saved(
+    val plans: List<Plan> = emptyList(),
+    val activities: List<Activity> = emptyList(),
+    val profile: Profile = Profile(),
+    val goals: Goals = Goals(),
+)
 
 interface Storage {
     fun load(): Saved

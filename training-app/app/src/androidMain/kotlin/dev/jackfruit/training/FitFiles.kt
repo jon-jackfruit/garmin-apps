@@ -159,6 +159,16 @@ object FitFiles {
         return encoder.close()
     }
 
+    /** The distance covered at each moment of one session. */
+    private fun points(records: List<RecordMesg>, session: SessionMesg): List<Moment> {
+        val start = session.startTime?.timestamp ?: return emptyList()
+        val end = session.totalElapsedTime?.let { start + it.toLong() + 1 } ?: Long.MAX_VALUE
+        return records.mapNotNull { r ->
+            val at = r.timestamp?.timestamp?.takeIf { it in start..end } ?: return@mapNotNull null
+            r.distance?.let { Moment((at - start).toDouble(), it.toDouble()) }
+        }
+    }
+
     /** One entry per session, as a triathlon has several in one file. */
     fun activities(file: String, input: InputStream): List<Activity> {
         val m = FitDecoder().decode(input)
@@ -180,6 +190,7 @@ object FitFiles {
                 calories = s.totalCalories,
                 sets = sets,
                 workout = workout,
+                fastest = if (s.sport == com.garmin.fit.Sport.RUNNING) fastest(points(m.recordMesgs, s)) else null,
             )
         }
     }

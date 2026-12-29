@@ -13,6 +13,7 @@ val dayNames = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 
 fun LocalDate.dayName() = dayNames[dayOfWeek.ordinal]
 fun LocalDate.short() = "$day ${months[month.number - 1]}"
+fun LocalDate.long() = "$day ${fullMonths[month.number - 1]}"
 fun LocalDate.monthShort() = months[month.number - 1]
 fun LocalDate.monthTitle() = "${fullMonths[month.number - 1]} $year"
 

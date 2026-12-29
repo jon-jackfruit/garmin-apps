@@ -109,9 +109,9 @@ d = json.load(open("smoke/data.json"))
 assert len(d["plans"]) == 2, d["plans"]
 assert [x["kilos"] for x in d["profile"]["dumbbells"]] == [10, 16], d["profile"]
 d["activities"] = [
-    dict(id="a#0", file="a", start="2026-12-27T10:05:00", sport="RUNNING", metres=9160.0, seconds=4221.0, averageHeartRate=139, maxHeartRate=158, ascent=74, calories=640),
+    dict(id="a#0", file="a", start="2026-12-27T10:05:00", sport="RUNNING", metres=9160.0, seconds=4221.0, averageHeartRate=139, maxHeartRate=158, ascent=74, calories=640, fastest={"1000": 318, "5000": 1662}),
     dict(id="b#0", file="b", start="2026-12-14T15:52:00", sport="CYCLING", metres=6950.0, seconds=2242.0, averageHeartRate=98),
-    dict(id="c#0", file="c", start="2026-12-05T14:18:00", sport="RUNNING", metres=5240.0, seconds=2048.0, averageHeartRate=147, workout="Base"),
+    dict(id="c#0", file="c", start="2026-12-05T14:18:00", sport="RUNNING", metres=5240.0, seconds=2048.0, averageHeartRate=147, workout="Base", fastest={"1000": 342, "5000": 1750}),
     dict(id="d#0", file="d", start="2026-11-30T18:00:00", sport="STRENGTH_TRAINING", seconds=2700.0, averageHeartRate=112, sets=15),
 ]
 json.dump(d, open("smoke/data.json", "w"))
@@ -126,9 +126,35 @@ tap "Progress"; shot progress-weeks
 tap "Distance"; tap "Months"; shot progress-months
 tap "Days"; tap "Hours"; shot progress-days
 tap "Weeks"
+
+# Set a goal, change one of its needs, then look at the bars and add an achievement.
+tap "Goals"; shot goals-none
+tap "Set a goal"; shot goal-new
+tap "Half marathon"; tap "Marathon"; tap "Faster"; shot goal-marathon
+tap "32 km"; tap "More: At least"; tap "Change"
+tap "20*2027"; shot goal-date; tap "Cancel"
+tap "Set goal"; shot goal
+adb shell input swipe 500 1800 500 600; sleep 2; shot goal-more
+adb shell input swipe 500 600 500 1800; sleep 2
+tap "Fastest 5K"; shot category
+tap "Remove Sub 26*" || tap "Remove Sub 25:00"
+tap "Add a step"; shot achievement
+tap "Less: Under"; tap "Add sub*"; shot category-added
+tap "Back"; tap "Edit goal"; shot goal-edit; tap "Back"
 adb shell cmd uimode night yes; sleep 3
+shot goal-dark
+tap "Progress"
 shot progress-dark
 tap "Calendar"; tap "Next week"; shot week-dark
 tap "More"; tap "Exercises"; tap "Goblet squat"; shot how-to-dark
 adb shell pidof $app
+
+# A pretend update from the watch, to see what moved.
+adb root >/dev/null; sleep 5
+adb shell cmd uimode night no; sleep 2
+adb shell am start -W -n $app/.DemoActivity >/dev/null; sleep 5
+tap "Goals"; shot demo-goal
+tap "History"; tap "Update from watch"; tap "Update"; shot demo-moved
+adb shell input swipe 500 1500 500 500; sleep 2; shot demo-moved-more
+tap "See the goal"; shot demo-goal-after
 if adb logcat -d | grep -q "FATAL EXCEPTION"; then exit 1; fi

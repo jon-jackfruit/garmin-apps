@@ -10,13 +10,22 @@ Makes running, cycling and strength plans, sends them to a Garmin watch over USB
 4. **Send to watch** copies the next 7 or 14 days. Unplug the watch and the workouts appear in its training calendar.
 5. **Update from watch** adds new activities to the history.
 6. **Exercises** (under More) shows how to do each one, with a moving figure. In a strength session, tap an exercise to see it.
-7. **Progress** charts what you have done and what is still planned, by day, week or month. Pinch to zoom.
+7. **Goals** shows how close your bests are to a race time you pick, with an achievement at each step. Tap a bar for every step, or to add and remove some.
+8. **Progress** charts what you have done and what is still planned, by day, week or month. Pinch to zoom.
 
 The phone needs a USB hub between it and the watch, and the watch's USB Mode set to MTP. Tested with a Forerunner 165 Music.
 
 ## Plans
 
 Each plan aims for a longer distance, a faster time or more hours a week. The load grows steadily, with a lighter week every fourth week and an easier week before a distance or time goal. The rules are in `Generator.kt`, and the ready-made sessions in `Sessions.kt`.
+
+## Goals
+
+`Goals.kt` works everything out from the history: bests, achievements and the bars. Only the goal and the user's changes to the usual achievements are saved. Suggested race times use Riegel's formula, which tends to be too hopeful for a marathon, so the app calls them the least you're likely to need. Distances are rules of thumb.
+
+Fastest times are the quickest stretch anywhere in a run, pauses included. Runs saved before this was added are read again on the next update, if they are still on the watch.
+
+`DemoActivity` is only in debug builds. CI opens it to see an update from the watch without one.
 
 ## Exercises
 

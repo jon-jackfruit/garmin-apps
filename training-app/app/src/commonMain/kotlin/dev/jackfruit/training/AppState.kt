@@ -1,5 +1,6 @@
 package dev.jackfruit.training
 
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -27,9 +28,13 @@ sealed interface Screen {
     data object EditProfile : Screen
     data class BuildSession(val date: LocalDate) : Screen
     data class HowTo(val exercise: Exercise) : Screen
+    data class Category(val track: Track) : Screen
+    data class AddAchievement(val track: Track?) : Screen
+    data object SetGoal : Screen
+    data object WhatMoved : Screen
 }
 
-enum class Tab { Calendar, Progress, History }
+enum class Tab { Calendar, Goals, Progress, History }
 
 enum class WatchTask { Send, Fetch }
 
@@ -68,6 +73,35 @@ class AppState(
 
     /** Keeps the goal and length, but picks the exercises again next time. */
     fun clearRecipe() { recipe = recipe?.copy(exercises = emptyList()) }
+
+    var goals by mutableStateOf(saved.goals)
+        private set
+
+    fun update(new: Goals) {
+        goals = new
+        save()
+    }
+
+    val bars: List<GoalBar> by derivedStateOf { bars(goals, activities) }
+
+    /** The goal being set. Kept here so that it survives turning the phone. */
+    var goalDraft by mutableStateOf<GoalDraft?>(null)
+
+    /** Opens the goal to edit, or a new one. */
+    fun setGoal() {
+        goalDraft = goals.race?.let { draft(it) }
+            ?: GoalDraft(HALF_METRES, startingTarget(HALF_METRES, activities), today.plus(16 * 7, DateTimeUnit.DAY))
+        open(Screen.SetGoal)
+    }
+
+    fun saveGoal() {
+        update(goals.copy(race = goalDraft?.goal ?: return))
+        back()
+    }
+
+    /** What changed in the last update from the watch. */
+    var moved by mutableStateOf<List<Moved>>(emptyList())
+        private set
 
     val today get() = now().first
     var tab by mutableStateOf(Tab.Calendar)
@@ -170,14 +204,26 @@ class AppState(
     }
 
     fun fetch() = run("Fetch") { progress ->
-        val new = watch.fetch(activities.map { it.file }.toSet(), progress)
-        activities.addAll(new)
-        activities.sortByDescending { it.start }
+        val known = activities.map { it.id }.toSet()
+        val skip = activities.map { it.file }.toSet() - activities.filter(::needsReading).map { it.file }.toSet()
+        val (again, new) = watch.fetch(skip, progress).partition { it.id in known }
+        val reread = again.associateBy { it.id }
+        val before = activities.map { reread[it.id] ?: it }
+        val after = (before + new).sortedByDescending { it.start }
+        activities.clear()
+        activities.addAll(after)
         save()
+        // Everything would be new the first time, so there is nothing to compare.
+        moved = if (before.isEmpty()) emptyList() else moved(goals, before, after)
+        if (moved.isNotEmpty() && screen == Screen.Home) open(Screen.WhatMoved)
         when (new.size) {
             0 -> "No new activities."
             1 -> "Added 1 activity."
             else -> "Added ${new.size} activities."
+        } + when (again.size) {
+            0 -> ""
+            1 -> " Read the fastest times in 1 earlier run."
+            else -> " Read the fastest times in ${again.size} earlier runs."
         }
     }
 
@@ -198,5 +244,5 @@ class AppState(
         }
     }
 
-    private fun save() = storage.save(Saved(plans.toList(), activities.toList(), profile))
+    private fun save() = storage.save(Saved(plans.toList(), activities.toList(), profile, goals))
 }
