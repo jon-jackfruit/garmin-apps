@@ -77,6 +77,11 @@ class AppState(
         save()
     }
 
+    private var updated by mutableStateOf(saved.updated)
+
+    /** How the sessions in the week of [monday] went. */
+    fun outcomes(monday: LocalDate) = outcomes(week(monday), activities, updated)
+
     val course get() = course(plans, goal, activities, today)
 
     /** The goal being set. Kept here so that it survives turning the phone. */
@@ -210,6 +215,14 @@ class AppState(
         }
     }
 
+    /** Sessions cannot go before the start of their plan. */
+    fun move(item: Scheduled, to: LocalDate) {
+        val index = plans.indexOfFirst { it.id == item.plan.id }
+        if (index < 0 || to == item.date || to < item.plan.start) return
+        plans[index] = plans[index].moved(item.workout, to)
+        save()
+    }
+
     fun remove(item: Scheduled, laterToo: Boolean = false) {
         val index = plans.indexOfFirst { it.id == item.plan.id }
         if (index >= 0) {
@@ -263,6 +276,7 @@ class AppState(
         val after = (before + new).sortedByDescending { it.start }
         activities.clear()
         activities.addAll(after)
+        updated = today
         save()
         // Everything would be new the first time, so there is nothing to compare.
         moved = if (before.isEmpty()) emptyList() else moved(bars(course(plans, goal, before, today), before), bars(course, after))
@@ -295,5 +309,5 @@ class AppState(
         }
     }
 
-    private fun save() = storage.save(Saved(plans.toList(), activities.toList(), profile, goal, undo, version = SAVED_VERSION))
+    private fun save() = storage.save(Saved(plans.toList(), activities.toList(), profile, goal, undo, updated, version = SAVED_VERSION))
 }

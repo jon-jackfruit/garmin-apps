@@ -82,6 +82,44 @@ fun sportOf(a: Activity): Sport? = when {
     else -> null
 }
 
+enum class Went { Done, Partly, Missed }
+
+/** How a planned session went. [text] says more, unless it was simply done. */
+data class Outcome(val went: Went, val text: String? = null)
+
+/**
+ * What became of each session, from activities in the same sport on the same day. Sessions with nothing to say yet are left out.
+ * A session counts as done from 80% of its distance or time, as planned lengths are often estimates. Strength counts at any length, as in the goals.
+ * It is only missed if the watch was read on a later day. [updated] is when that last was, not known in data from older builds.
+ */
+fun outcomes(sessions: List<Scheduled>, activities: List<Activity>, updated: LocalDate?): Map<Scheduled, Outcome> {
+    val read = updated ?: activities.maxOfOrNull { it.start.date }
+    return buildMap {
+        sessions.groupBy { it.date to it.workout.sport }.forEach { (on, planned) ->
+            val (date, sport) = on
+            val done = activities.filter { it.start.date == date && sportOf(it) == sport }.sortedByDescending { it.seconds ?: 0.0 }
+            // With several of each, the longest goes with the longest.
+            planned.sortedByDescending { it.workout.minutes }.forEachIndexed { i, session ->
+                val mine = done.filterIndexed { j, _ -> j % planned.size == i }
+                if (mine.isNotEmpty()) put(session, outcome(session.workout, mine))
+                else if (read != null && date < read) put(session, Outcome(Went.Missed, "Missed"))
+            }
+        }
+    }
+}
+
+private fun outcome(w: Workout, done: List<Activity>): Outcome {
+    val metres = done.sumOf { it.metres ?: 0.0 }
+    val minutes = done.sumOf { it.seconds ?: 0.0 } / 60
+    val far = if (w.metres > 0) metres / w.metres else 0.0
+    val long = if (w.minutes > 0) minutes / w.minutes else 0.0
+    return when {
+        w.sport == Sport.Strength || maxOf(far, long) >= 0.8 -> Outcome(Went.Done)
+        far > long -> Outcome(Went.Partly, "Partly done, ${formatKm(metres.toInt() / 100 * 100)}")
+        else -> Outcome(Went.Partly, "Partly done, ${formatHours(minutes.roundToInt())}")
+    }
+}
+
 /** Sessions from today on. Today's are left out once an activity in the same sport is done. */
 fun stillPlanned(scheduled: List<Scheduled>, activities: List<Activity>, today: LocalDate): List<Scheduled> {
     val doneToday = activities.filter { it.start.date == today }.map(::sportOf).toMutableList()

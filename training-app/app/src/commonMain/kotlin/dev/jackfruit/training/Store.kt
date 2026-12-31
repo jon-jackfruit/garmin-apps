@@ -54,6 +54,8 @@ data class Saved(
     val profile: Profile = Profile(),
     val goal: RaceGoal? = null,
     val undo: Undo? = null,
+    /** The day of the last update from the watch. */
+    val updated: LocalDate? = null,
     /** Only read, never written. See [upgraded]. */
     val goals: OldGoals? = null,
     val version: Int = 0,

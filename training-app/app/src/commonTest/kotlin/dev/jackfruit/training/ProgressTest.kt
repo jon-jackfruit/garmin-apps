@@ -31,6 +31,25 @@ class ProgressTest {
         assertEquals(1.0, bucket(listOf(activity(today, "CYCLING")), Span.Day, Metric.Sessions).plannedValue)
     }
 
+    @Test fun sessionsAreDonePartlyDoneOrMissed() {
+        val monday = LocalDate(2026, 12, 28)
+        fun went(updated: LocalDate?, vararg done: Activity) = outcomes(scheduled, done.toList(), updated).mapKeys { it.key.workout.id }.mapValues { it.value.went }
+        // Monday's session is 5 km or 30 min.
+        assertEquals(mapOf(0 to Went.Done), went(monday, activity(monday, hours = 0.4, km = 4.0)))
+        assertEquals(Outcome(Went.Partly, "Partly done, 2 km"), outcomes(scheduled, listOf(activity(monday, hours = 0.1, km = 2.0)), monday).values.single())
+        assertEquals(mapOf(0 to Went.Missed), went(today, activity(monday, "CYCLING")))
+        // Not missed until the watch has been read on a later day.
+        assertEquals(emptyMap(), went(monday))
+        assertEquals(emptyMap(), went(null))
+        assertEquals(Went.Missed, went(null, activity(today))[0])
+    }
+
+    @Test fun oneActivityDoesNotCountForTwoSessions() {
+        val two = listOf(workout(0, 1), workout(1, 1)).map { Scheduled(plan, it) }
+        val day = LocalDate(2026, 12, 28)
+        assertEquals(listOf(Went.Done, Went.Missed), outcomes(two, listOf(activity(day)), today).values.map { it.went })
+    }
+
     @Test fun longestIsNotASum() {
         val b = bucket(listOf(activity(LocalDate(2026, 12, 28), hours = 2.0), activity(LocalDate(2026, 12, 29))), Span.Week, Metric.Longest)
         assertEquals(2.0, b.total)

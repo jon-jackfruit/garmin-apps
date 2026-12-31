@@ -5,11 +5,11 @@ app=dev.jackfruit.training
 mkdir -p smoke
 n=0
 shot() { n=$((n + 1)); adb exec-out screencap -p > "smoke/$(printf %02d $n)-$1.png"; }
-# Taps the first thing on screen whose text or description matches. Wildcards such as * work.
-tap() {
+# Prints the middle of the first thing on screen whose text or description matches. Wildcards such as * work.
+find_on_screen() {
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null
   adb pull /sdcard/ui.xml smoke/ui.xml >/dev/null
-  read -r x y < <(python3 - "$1" <<'PY'
+  python3 - "$1" <<'PY'
 import re, sys
 from fnmatch import fnmatchcase
 import xml.etree.ElementTree as ET
@@ -21,9 +21,21 @@ for n in ET.parse("smoke/ui.xml").iter("node"):
 else:
     sys.exit(f"Not on screen: {sys.argv[1]}")
 PY
-  )
-  adb shell input tap "$x" "$y"
+}
+tap() {
+  local at; at=$(find_on_screen "$1")
+  adb shell input tap $at
   sleep 3
+}
+saved() { adb shell run-as $app cat files/data.json | md5sum; }
+# Holds the first thing and drags it onto the second.
+drag() {
+  local from to before; from=$(find_on_screen "$1"); to=$(find_on_screen "$2"); before=$(saved)
+  adb shell input motionevent DOWN $from; sleep 1
+  adb shell input motionevent MOVE ${from% *} $((${from#* } + 10))
+  adb shell input motionevent MOVE $to; sleep 1; shot dragging
+  adb shell input motionevent UP $to; sleep 2; shot dragged
+  [ "$before" != "$(saved)" ] || { echo "Nothing moved: $1"; exit 1; }
 }
 # The emulator's own apps can hang while it boots, and their pop-up covers this one.
 settle() {
@@ -48,6 +60,7 @@ adb shell input swipe 500 1500 500 500; sleep 2; shot customise-more
 tap "Create plan"
 tap "Previous week" || true
 tap "Next week"; shot week
+drag "Intervals*" "Rest"
 tap "Next week"
 tap "Intervals*"; shot workout
 
@@ -168,6 +181,7 @@ sleep 5
 tap "Goals"; shot demo-goal
 tap "History"; tap "Update from watch"; tap "Update"; shot demo-moved
 tap "See your goals"; shot demo-goal-after
+tap "Calendar"; shot demo-outcomes
 
 # A reply from a chat, used and then undone. The demo starts with it on the clipboard.
 tap "Calendar"; tap "More"; tap "Review with an AI chat"; tap "Paste the reply"; shot demo-new-plan

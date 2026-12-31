@@ -50,6 +50,16 @@ class SessionsTest {
         assertEquals(plan.workouts.size, changed.workouts.size)
     }
 
+    @Test fun draggingToAnotherDayChangesOnlyTheDate() {
+        val w = plan.workouts[3]
+        val to = LocalDate(2027, 1, 10)
+        val after = plan.moved(w, to)
+        val moved = after.workouts.single { it.id == w.id }
+        assertEquals(to, after.date(moved))
+        assertEquals(w, moved.copy(week = w.week, day = w.day))
+        assertEquals(plan.workouts - w, after.workouts - moved)
+    }
+
     @Test fun idsAreNotReusedAfterRemoving() {
         val last = plan.workouts.last()
         val (_, w) = plan.without(last).with(draft(plan, monday, runners))

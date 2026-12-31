@@ -5,10 +5,10 @@ Makes running, cycling and strength plans, sends them to a Garmin watch over USB
 ## Using it
 
 1. **Choose a plan** and set where you are now, your target, the number of weeks and your training days.
-2. **Change sessions:** the + beside a day adds one, from a ready-made list (including strength for runners) or from scratch, once or every week. Open a session to edit, move or remove it.
+2. **Change sessions:** the + beside a day adds one, from a ready-made list (including strength for runners) or from scratch, once or every week. Hold a session and drag it to move it to another day that week. Open it to edit or remove it, or to move it to another week.
 3. **Build a strength session:** when adding a session, choose Strength > Build a session, then a goal and length. It uses what you enter under More > Equipment and strength. Tap an exercise to change it, its sets, weight or rest.
 4. **Send to watch** copies the next 7 or 14 days. Unplug the watch and the workouts appear in its training calendar.
-5. **Update from watch** adds new activities to the history.
+5. **Update from watch** adds new activities to the history. The calendar then shows which sessions were done, partly done or missed, going by activities in the same sport on the same day. If you did one on another day, drag it there.
 6. **Exercises** (under More) shows how to do each one, with a moving figure. In a strength session, tap an exercise to see it.
 7. **Goals** shows the race you are aiming for and the steps in your plan: each week that runs further, longer or more often fills a part of a bar once you have done it. A row of circles has the main thing to achieve in each week. Tap a step or a week to see its sessions. To change a step, change the plan. For a time trial, switch on **Time to beat** in the session.
 8. **Progress** charts what you have done and what is still planned, by day, week or month. Pinch to zoom.

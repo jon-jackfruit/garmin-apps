@@ -45,7 +45,7 @@ class DemoActivity : ComponentActivity() {
     )
 
     private val before = listOf(run(1, 21.0, 110, 5_000 to 1225, 10_000 to 2530), run(3, 31.0, 170))
-    private val new = listOf(run(12, 10.0, 43, 5_000 to 1192, 10_000 to 2495), run(15, 24.0, 125), run(18, 24.3, 128))
+    private val new = listOf(run(12, 10.0, 43, 5_000 to 1192, 10_000 to 2495), run(15, 24.0, 125), run(17, 3.0, 17), run(18, 24.3, 128))
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

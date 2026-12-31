@@ -108,6 +108,15 @@ fun Plan.with(d: Draft): Pair<Plan, Workout> {
     return copy(workouts = all, nextId = next) to saved.first()
 }
 
+/** The plan with [w] on another day and nothing else about it changed. */
+fun Plan.moved(w: Workout, to: LocalDate): Plan {
+    val days = start.daysUntil(to)
+    return copy(
+        workouts = workouts.map { if (it.id == w.id) it.copy(week = days.floorDiv(7), day = days.mod(7) + 1) else it }
+            .sortedWith(compareBy({ it.week }, { it.day })),
+    )
+}
+
 fun Plan.without(vararg gone: Workout): Plan {
     val ids = gone.map { it.id }.toSet()
     return copy(workouts = workouts.filter { it.id !in ids }, nextId = unusedId())
