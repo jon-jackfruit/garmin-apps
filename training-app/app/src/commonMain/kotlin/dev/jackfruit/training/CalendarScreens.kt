@@ -202,7 +202,7 @@ private fun Day(
         // The day a session is dragged from is drawn last, so that the session passes over the other days.
         Modifier.zIndex(if (lifted?.date == date) 1f else 0f).fillMaxWidth()
             .onGloballyPositioned { dragging.days[date] = it }
-            .background(if (here) MaterialTheme.colorScheme.primaryContainer else Color.Transparent, MaterialTheme.shapes.medium),
+            .background(if (here) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent, MaterialTheme.shapes.medium),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.width(56.dp), horizontalAlignment = Alignment.Start) {
